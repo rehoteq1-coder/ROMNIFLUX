@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>ROMNIFLUX Display — projector</title>
+<style>
+  body { margin:0; background:#000; display:grid; place-items:center; min-height:100vh; }
+  canvas { width:100vw; max-height:100vh; object-fit:contain; }
+  #hint { position:fixed; top:8px; left:12px; color:#666; font-family:monospace; font-size:12px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1280" height="720"></canvas>
+<div id="hint">Waiting for the studio…</div>
+<script>
+const g = document.getElementById('out').getContext('2d');
+const hint = document.getElementById('hint');
+let ch = null;
+try { ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
+if (ch) ch.onmessage = e => {
+  const p = e.data;
+  if (p.type === 'frame') {
+    const img = new Image();
+    img.onload = () => { g.drawImage(img, 0, 0); hint.style.display = 'none'; };
+    img.src = p.data;
+  } else if (p.type === 'state') { /* reserved for overlay text state */ }
+};
+</script>
+</body>
+</html>

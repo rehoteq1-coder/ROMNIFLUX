@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROMNIFLUX v3 — Church Live Production</title>
+<style>
+  :root { --bg:#05060a; --surface:#0c1020; --lift:#182030; --rim:#1e2a3d; --cyan:#00d4ff; --live:#ff2d55; --t1:#e8ecf4; --t3:#9ba3bc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
+  header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
+  .logo { color:var(--cyan); font-weight:800; letter-spacing:2px; }
+  .muted { color:var(--t3); }
+  main { display:grid; grid-template-columns:300px 1fr 280px; gap:1px; background:var(--rim); min-height:0; }
+  .col { background:var(--surface); overflow-y:auto; padding:14px; }
+  .panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
+  .panel-h:first-child { margin-top:0; }
+  #program-canvas { width:100%; background:#000; display:block; border:1px solid var(--rim); border-radius:8px; }
+  button { background:var(--lift); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--cyan); }
+  button.sel { border-color:var(--cyan); color:var(--cyan); }
+  button.rec-on { border-color:var(--live); color:var(--live); }
+  input[type=file] { display:none; }
+  select, input[type=text], input[type=range] { width:100%; background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px; }
+  .source-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; }
+  .source-row.on-program { border-color:var(--cyan); }
+  .src-actions { display:flex; gap:4px; }
+  .src-actions button { padding:4px 8px; font-size:11px; }
+  .swatch { width:34px; height:34px; border-radius:8px; border:1px solid var(--rim); display:inline-block; margin:2px; cursor:pointer; }
+  .meter { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; margin-top:4px; }
+  .meter > i { display:block; height:100%; width:0; background:var(--cyan); }
+  .code-big { font-size:28px; font-weight:800; color:var(--cyan); letter-spacing:6px; }
+  #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
+  .bus { display:flex; gap:8px; align-items:center; padding:10px 18px; background:var(--surface); border-top:1px solid var(--rim); }
+  #take-btn { background:var(--cyan); color:#001018; font-weight:800; padding:10px 26px; }
+  .trans-group { display:flex; gap:6px; }
+  #tbar { flex:1; }
+  .badge { font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--rim); color:var(--t3); }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">ROMNIFLUX <span class="badge">v3</span></span>
+  <span class="muted">Church Live Production</span>
+  <span style="flex:1"></span>
+  <button id="rec-btn">REC</button>
+</header>
+<main>
+  <div class="col">
+    <div class="panel-h">Add source</div>
+    <select id="camera-select"></select>
+    <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+      <button id="add-camera">+ Camera</button>
+      <button id="add-screen">+ Screen</button>
+      <button onclick="document.getElementById('add-file').click()">+ Media</button>
+      <input type="file" id="add-file" accept="video/*,audio/*"/>
+    </div>
+    <div class="panel-h">Colour mats</div>
+    <div id="color-palette"></div>
+    <div class="panel-h">Sources</div>
+    <div id="source-list"></div>
+    <div class="panel-h">Companion phone cameras</div>
+    <div>Shared code: <span id="companion-code" class="code-big">— — — — — —</span></div>
+    <button id="companion-new" style="margin-top:8px;">New session code</button>
+    <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=<span id="companion-code2">—</span></div>
+    <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
+    <div class="panel-h">System log</div>
+    <div id="log"></div>
+  </div>
+  <div class="col" style="text-align:center;">
+    <canvas id="program-canvas" width="1280" height="720"></canvas>
+    <div class="muted" style="margin-top:8px;">PROGRAM</div>
+  </div>
+  <div class="col">
+    <div class="panel-h">Transition</div>
+    <div class="trans-group">
+      <button data-transition="cut" class="sel">CUT</button>
+      <button data-transition="dissolve">DISSOLVE</button>
+      <button data-transition="wipe">WIPE</button>
+    </div>
+    <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
+    <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
+    <div class="panel-h">Audio</div>
+    <div class="muted" style="font-size:12px;">Per-source faders appear under each source; meters show live levels.</div>
+    <div class="panel-h">Broadcast</div>
+    <div class="muted" style="font-size:12px;">Destinations (YouTube, Facebook) connect in Phase 2 via the relay. GO LIVE lands there.</div>
+    <div class="panel-h">Display</div>
+    <button id="display-start">Send program to projector page</button>
+  </div>
+</main>
+<div class="bus">
+  <button id="take-btn">TAKE</button>
+  <input type="range" id="tbar" min="0" max="1000" value="1000"/>
+  <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
+</div>
+<script type="module" src="src/main.js"></script>
+<script>
+  document.getElementById('companion-new').addEventListener('click', () => {
+    setTimeout(() => { document.getElementById('companion-code2').textContent = document.getElementById('companion-code').textContent; }, 400);
+  });
+</script>
+</body>
+</html>

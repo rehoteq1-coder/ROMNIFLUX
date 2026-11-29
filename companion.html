@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROMNIFLUX Companion — phone camera</title>
+<style>
+  body { margin:0; background:#05060a; color:#e8ecf4; font-family:'Segoe UI',system-ui,sans-serif; display:grid; place-items:center; min-height:100vh; }
+  .card { background:#0c1020; border:1px solid #1e2a3d; border-radius:16px; padding:22px; width:min(92vw,420px); text-align:center; }
+  h1 { color:#00d4ff; font-size:18px; letter-spacing:2px; }
+  input { width:100%; padding:12px; font-size:22px; letter-spacing:6px; text-align:center; text-transform:uppercase; background:#05060a; color:#e8ecf4; border:1px solid #1e2a3d; border-radius:10px; }
+  button { width:100%; margin-top:12px; padding:14px; background:#00d4ff; color:#001018; font-weight:800; border:0; border-radius:10px; font-size:16px; }
+  video { width:100%; border-radius:10px; margin-top:12px; background:#000; }
+  #status { color:#9ba3bc; font-size:13px; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>ROMNIFLUX COMPANION</h1>
+  <p style="color:#9ba3bc; font-size:13px;">Turn this phone into a studio camera. Join on the code shown on the studio screen. Works on the church Wi-Fi or hotspot; no mobile data needed.</p>
+  <input id="code" maxlength="6" placeholder="CODE" inputmode="latin"/>
+  <button id="go">START CAMERA</button>
+  <video id="preview" autoplay muted playsinline></video>
+  <div id="status"></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const FB_CONFIG = {
+  apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU',
+  authDomain: 'romniflux.firebaseapp.com',
+  databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'romniflux',
+  storageBucket: 'romniflux.firebasestorage.app'
+};
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+let db = null, pc = null, localStream = null, code = null;
+
+function status(s) { $('status').textContent = s; }
+
+async function start() {
+  code = $('code').value.trim().toUpperCase();
+  if (code.length !== 6) { status('Enter the 6-character code.'); return; }
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: true });
+    $('preview').srcObject = localStream;
+  } catch (e) { status('Camera permission needed.'); return; }
+  status('Connecting…');
+  if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+  db = firebase.database();
+  pc = new RTCPeerConnection(ICE);
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  pc.onicecandidate = e => { if (e.candidate) db.ref(`omniflux/sessions/${code}/companion_ice`).push(e.candidate.toJSON()); };
+  pc.onconnectionstatechange = () => {
+    status('Connection: ' + pc.connectionState);
+    if (pc.connectionState === 'failed') retry();
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await db.ref(`omniflux/sessions/${code}/companion_offer`).set({ type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' });
+  db.ref(`omniflux/sessions/${code}/studio_answer`).on('value', async snap => {
+    const ans = snap.val();
+    if (ans && pc.signalingState !== 'stable') {
+      await pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp }));
+    }
+  });
+  db.ref(`omniflux/sessions/${code}/studio_ice`).on('child_added', async snap => {
+    const c = snap.val();
+    if (c && pc.remoteDescription) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+  });
+}
+
+function retry() {
+  if (!code) return;
+  db.ref(`omniflux/sessions/${code}/companion_offer`).remove().then(() => setTimeout(start, 1500)).catch(() => {});
+}
+$('go').onclick = start;
+if (new URLSearchParams(location.search).get('code')) { $('code').value = new URLSearchParams(location.search).get('code'); start(); }
+</script>
+</body>
+</html>
