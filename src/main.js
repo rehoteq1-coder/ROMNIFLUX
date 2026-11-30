@@ -16,6 +16,16 @@ async function boot() {
   studio.comp = new Compositor($('program-canvas'));
   studio.comp.start();
   studio.display = new DisplayFeed(studio.comp);
+  studio.comp.onchange = st => {
+    renderSources();
+    if (studio.display) studio.display.sendState({ program: st.program, preview: st.preview });
+  };
+  $('display-start').onclick = () => {
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html`;
+    window.open(url, 'romniflux_display', 'width=1280,height=720');
+    studio.display.start(12);
+    log('projector feed on');
+  };
   studio.companions.onStream = (code, stream, label) => addSourceStream(studio.companions.toSource(code, stream, label));
   studio.companions.onStatus = s => $('companion-status').textContent = s;
   $('companion-url').textContent = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;

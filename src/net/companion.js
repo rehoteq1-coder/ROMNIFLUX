@@ -57,7 +57,7 @@ export class CompanionHub {
   _listen(code) {
     const base = this.db.ref(`omniflux/sessions/${code}`);
     const offerRef = base.child('companion_offer');
-    const iceRef = base.child('studio_ice');
+    const iceRef = base.child('companion_ice');
     offerRef.on('value', async snap => {
       const offer = snap.val();
       if (!offer || !offer.sdp || this.peers.has(code)) return;
