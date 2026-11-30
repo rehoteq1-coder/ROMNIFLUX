@@ -14,9 +14,9 @@ const FB_CONFIG = {
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 
 export class CompanionHub {
-  constructor({ onStream, onStatus }) {
-    this.onStream = onStream || (() => {});
-    this.onStatus = onStatus || (() => {});
+  constructor(hooks = {}) {
+    this.onStream = hooks.onStream || (() => {});
+    this.onStatus = hooks.onStatus || (() => {});
     this.db = null;
     this.peers = new Map(); // code -> { pc, ref listeners }
     this.codes = new Set();
