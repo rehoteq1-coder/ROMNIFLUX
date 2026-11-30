@@ -117,7 +117,20 @@ $('companion-new').onclick = async () => {
   studio.sessionCode = studio.companions.newCode();
   await studio.companions.openSession(studio.sessionCode);
   $('companion-code').textContent = studio.sessionCode;
+  drawQr($('companion-qr'), `${$('companion-url').textContent}?code=${studio.sessionCode}`);
 };
+
+function drawQr(canvas, text) {
+  canvas.style.display = 'inline-block';
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), cell = Math.max(1, Math.floor(canvas.width / n));
+  const off = Math.floor((canvas.width - cell * n) / 2);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
+}
 
 /* Recorder */
 $('rec-btn').onclick = async () => {
