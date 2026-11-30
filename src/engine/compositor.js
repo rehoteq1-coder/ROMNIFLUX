@@ -12,11 +12,15 @@ export class Compositor {
     this.transition = { mode: 'cut', durationMs: 500, t: 1, active: false };
     this.onchange = null;
     this._raf = null;
+    this._tick = null;
+    this._transStarted = 0;
   }
 
   start() {
     const loop = () => { this.render(); this._raf = requestAnimationFrame(loop); };
     this._raf = requestAnimationFrame(loop);
+    // keeps frames flowing (recordings included) when the tab sits in the background
+    if (!this._tick) this._tick = setInterval(() => { if (document.hidden) this.render(); }, 1000);
   }
   stop() { if (this._raf) cancelAnimationFrame(this._raf); }
 
@@ -55,10 +59,17 @@ export class Compositor {
 
   /* Auto take: animate t from 0 -> 1 over durationMs, then commit. */
   take() {
-    if (this.transition.active || this.preview == null) return;
+    if (this.transition.active) {
+      // a transition stalled in a hidden tab must never jam TAKE forever
+      if (performance.now() - this._transStarted > this.transition.durationMs * 4 + 1000) {
+        this.transition.active = false; this.transition.t = 1;
+      } else return;
+    }
+    if (this.preview == null) return;
     const t0 = performance.now(), dur = this.transition.durationMs;
     if (this.transition.mode === 'cut') { this._commit(); return; }
     this.transition.active = true;
+    this._transStarted = t0;
     const step = (now) => {
       const t = Math.min(1, (now - t0) / dur);
       this.transition.t = t; this.render();
@@ -72,9 +83,26 @@ export class Compositor {
   setTbar(t) { this.transition.t = Math.max(0, Math.min(1, t)); this.render(); }
 
   _commit() {
-    const p = this.preview;
-    this.program = p; this.preview = null; this.transition.t = 1;
+    // real-switcher semantics: TAKE swaps program and preview
+    const p = this.preview, old = this.program;
+    this.program = p; this.preview = old; this.transition.t = 1;
     this._emit();
+  }
+
+  /* Fit a frame onto the 16:9 canvas. Portrait frames (a phone held upright)
+     are rotated 90 degrees so they land landscape, like a real switcher. */
+  _fitDraw(g, frame) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
+    if (!sw || !sh) return;
+    if (sh > sw) {
+      const s = Math.min(cw / sh, ch / sw), dw = sw * s, dh = sh * s;
+      g.save(); g.translate(cw / 2, ch / 2); g.rotate(-Math.PI / 2);
+      g.drawImage(frame, -dw / 2, -dh / 2, dw, dh); g.restore();
+    } else {
+      const s = Math.min(cw / sw, ch / sh), w = sw * s, h = sh * s;
+      g.drawImage(frame, (cw - w) / 2, (ch - h) / 2, w, h);
+    }
   }
 
   _drawSource(ctx, entry, alpha, wipeX) {
@@ -84,18 +112,15 @@ export class Compositor {
     const frame = (isVideo || el instanceof HTMLCanvasElement) ? el : null;
     const ready = isVideo ? el.readyState >= 2 : true;
     if (frame && ready) {
-      // letterbox-fit draw
-      const cw = this.canvas.width, ch = this.canvas.height;
       const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
       if (sw && sh) {
-        const s = Math.min(cw / sw, ch / sh), w = sw * s, h = sh * s;
         ctx.save();
         if (alpha < 1) ctx.globalAlpha = alpha;
         if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, ch); ctx.clip(); }
-        ctx.drawImage(frame, (cw - w) / 2, (ch - h) / 2, w, h);
+        this._fitDraw(ctx, frame);
         ctx.restore();
         // record last good frame
-        entry.hold.getContext('2d').drawImage(frame, (cw - w) / 2, (ch - h) / 2, w, h);
+        this._fitDraw(entry.hold.getContext('2d'), frame);
         entry.lastDrawn = true;
         return;
       }

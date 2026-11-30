@@ -8,9 +8,9 @@ export class Recorder {
     if (this.active) return false;
     const tracks = [...canvasStream.getVideoTracks(), ...(audioStream ? audioStream.getAudioTracks() : [])];
     const stream = new MediaStream(tracks);
-    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-      ? 'video/webm;codecs=vp9,opus'
-      : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
+    const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+    const mime = candidates.find(c => MediaRecorder.isTypeSupported(c)) || '';
+    this.mime = mime || 'video/webm';
     this.chunks = [];
     this.rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
     this.rec.ondataavailable = e => { if (e.data && e.data.size) this.chunks.push(e.data); };
@@ -24,7 +24,7 @@ export class Recorder {
     return new Promise(res => {
       this.rec.onstop = () => {
         this.active = false;
-        const blob = new Blob(this.chunks, { type: 'video/webm' });
+        const blob = new Blob(this.chunks, { type: this.mime });
         res(blob);
       };
       this.rec.stop();

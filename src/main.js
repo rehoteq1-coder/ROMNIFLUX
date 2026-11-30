@@ -143,6 +143,7 @@ $('rec-btn').onclick = async () => {
   } else {
     const blob = await studio.rec.stop();
     studio.rec.download(blob);
+    log(`recording saved (${(blob.size / 1048576).toFixed(1)} MB)`);
     $('rec-btn').textContent = 'REC'; $('rec-btn').classList.remove('rec-on');
     log('recording saved');
   }
