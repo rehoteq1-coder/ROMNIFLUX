@@ -5,11 +5,13 @@ import { Recorder } from './engine/recorder.js';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { CompanionHub } from './net/companion.js';
 import { DisplayFeed } from './net/display.js';
+import { WhipPublisher } from './net/whip.js';
 
 const $ = id => document.getElementById(id);
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
-  companions: new CompanionHub(), display: null, sessionCode: null, nextId: 1
+  companions: new CompanionHub(), display: null, sessionCode: null, nextId: 1,
+  live: null, dests: []
 };
 
 async function boot() {
@@ -147,5 +149,58 @@ $('rec-btn').onclick = async () => {
 };
 
 function log(msg) { const el = $('log'); el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent; }
+
+/* Broadcast: destinations + GO LIVE over the laptop relay */
+const DEST_KEY = 'romniflux.destinations', RELAY_KEY = 'romniflux.relayUrl';
+function renderDests() {
+  $('dest-list').innerHTML = studio.dests.map(d => `
+    <div class="source-row" data-id="${d.id}">
+      <span class="src-label">${d.name}</span>
+      <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
+    </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
+}
+function saveDests() { localStorage.setItem(DEST_KEY, JSON.stringify(studio.dests)); renderDests(); }
+$('dest-add').onclick = () => {
+  const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
+  if (!url) { log('destination needs an rtmp URL'); return; }
+  studio.dests.push({ id: Date.now(), name: name || 'Destination', url });
+  saveDests();
+  $('dest-name').value = ''; $('dest-url').value = '';
+  log('destination added: ' + (name || 'Destination'));
+};
+$('dest-list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.act !== 'del-dest') return;
+  studio.dests = studio.dests.filter(d => String(d.id) !== b.dataset.id);
+  saveDests();
+});
+$('relay-url').value = localStorage.getItem(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
+$('relay-url').onchange = e => localStorage.setItem(RELAY_KEY, e.target.value.trim());
+$('relay-pack').onclick = () => {
+  const txt = studio.dests.map(d => `${d.name}|${d.url}`).join('\n') + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+  a.download = 'destinations.txt';
+  a.click();
+  log('relay list downloaded — save it over destinations.txt in the relay folder');
+};
+function setLiveState(s) {
+  const el = $('live-state'), btn = $('go-live');
+  el.textContent = s.toUpperCase();
+  el.style.borderColor = s === 'live' ? 'var(--live)' : 'var(--rim)';
+  el.style.color = s === 'live' ? 'var(--live)' : 'var(--t3)';
+  btn.textContent = s === 'live' ? 'END STREAM' : 'GO LIVE';
+  btn.classList.toggle('rec-on', s === 'live');
+}
+$('go-live').onclick = async () => {
+  if (studio.live.active) { studio.live.stop(); log('stream ended'); return; }
+  if (!studio.dests.length) log('tip: add a destination first, or GO LIVE to test the relay only');
+  try {
+    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim() });
+    log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
+  } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
+};
+studio.dests = (() => { try { return JSON.parse(localStorage.getItem(DEST_KEY)) || []; } catch { return []; } })();
+renderDests();
+studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
 
 boot();

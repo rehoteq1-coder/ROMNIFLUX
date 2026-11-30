@@ -1,0 +1,4 @@
+# One destination per line:  Name|rtmp://server/path/stream-key
+# Lines starting with # are ignored. The studio's "Download relay list" button writes this file.
+# YouTube example:  YouTube|rtmp://a.rtmp.youtube.com/live2/xxxx-xxxx-xxxx-xxxx
+# Facebook example: Facebook|rtmp://rtmp-api.facebook.com:443/rtmp/your-persistent-key

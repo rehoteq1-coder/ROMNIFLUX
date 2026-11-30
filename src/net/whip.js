@@ -1,0 +1,77 @@
+/* ROMNIFLUX v3 — WHIP publisher: sends the program feed to the relay (MediaMTX). */
+export class WhipPublisher {
+  constructor(hooks = {}) {
+    this.onStatus = hooks.onStatus || (() => {});
+    this.pc = null;
+    this.active = false;
+    this._wanted = false;
+    this._last = null;
+  }
+
+  async start({ canvas, audioStream, endpoint }) {
+    this._wanted = true;
+    this._last = { canvas, audioStream, endpoint };
+    this.onStatus('connecting');
+    await this._connect();
+  }
+
+  async _connect() {
+    const { canvas, audioStream, endpoint } = this._last;
+    const pc = new RTCPeerConnection();
+    this.pc = pc;
+    pc.oniceconnectionstatechange = () => this._watch();
+    const vs = canvas.captureStream(30);
+    vs.getVideoTracks().forEach(t => pc.addTrack(t, vs));
+    if (audioStream) audioStream.getAudioTracks().forEach(t => pc.addTrack(t, audioStream));
+    const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
+    await pc.setLocalDescription(offer);
+    await this._iceDone(pc);
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/sdp' },
+        body: pc.localDescription.sdp
+      });
+    } catch (e) {
+      throw new Error('relay not reachable (is MediaMTX running?)');
+    }
+    if (!res.ok) throw new Error(`relay refused the stream (HTTP ${res.status})`);
+    const answer = await res.text();
+    await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+    this.active = true;
+    this.onStatus('live');
+  }
+
+  _iceDone(pc) {
+    if (pc.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise(resolve => {
+      const done = () => { pc.removeEventListener('icegatheringstatechange', check); clearTimeout(tid); resolve(); };
+      const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+      pc.addEventListener('icegatheringstatechange', check);
+      const tid = setTimeout(done, 1500);
+    });
+  }
+
+  _watch() {
+    const st = this.pc && this.pc.iceConnectionState;
+    if (!this._wanted) return;
+    if (st === 'failed' || st === 'disconnected' || st === 'closed') {
+      this.active = false;
+      this.onStatus('reconnecting');
+      setTimeout(async () => {
+        if (!this._wanted || this.active) return;
+        try { if (this.pc) this.pc.close(); } catch (e) {}
+        try { await this._connect(); } catch (e) { this.onStatus('reconnecting'); setTimeout(() => this._watch(), 3000); }
+      }, 2000);
+    }
+  }
+
+  stop() {
+    this._wanted = false;
+    this.active = false;
+    try { if (this.pc) this.pc.close(); } catch (e) {}
+    this.pc = null;
+    this.onStatus('offline');
+  }
+}

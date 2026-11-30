@@ -1,0 +1,16 @@
+# ROMNIFLUX relay config — put this file in the same folder as mediamtx(.exe).
+logLevel: warn
+rtspAddress: :8554
+rtmpAddress: :1935
+hlsAddress: :8888
+webrtcAddress: :8889
+
+paths:
+  omniflux:
+    # Windows (default):
+    runOnReady: push-start.cmd
+    runOnUnready: push-stop.cmd
+    runOnReadyRestart: yes
+    # Linux / macOS: comment the two lines above, uncomment these, and run: chmod +x push.sh
+    # runOnReady: ./push.sh start
+    # runOnUnready: ./push.sh stop

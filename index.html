@@ -84,7 +84,19 @@
     <div class="panel-h">Audio</div>
     <div class="muted" style="font-size:12px;">Per-source faders appear under each source; meters show live levels.</div>
     <div class="panel-h">Broadcast</div>
-    <div class="muted" style="font-size:12px;">Destinations (YouTube, Facebook) connect in Phase 2 via the relay. GO LIVE lands there.</div>
+    <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
+    <div id="dest-list" style="margin-top:6px;"></div>
+    <input type="text" id="dest-name" placeholder="Name e.g. YouTube" style="margin-top:6px;"/>
+    <input type="text" id="dest-url" placeholder="rtmp://server/path/stream-key" style="margin-top:6px;"/>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <button id="dest-add">Add</button>
+      <button id="relay-pack">Download relay list</button>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; align-items:center;">
+      <button id="go-live">GO LIVE</button>
+      <span id="live-state" class="badge">OFFLINE</span>
+    </div>
+    <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
     <div class="panel-h">Display</div>
     <button id="display-start">Send program to projector page</button>
   </div>
