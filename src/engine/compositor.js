@@ -14,6 +14,7 @@ export class Compositor {
     this._raf = null;
     this._tick = null;
     this._transStarted = 0;
+    this.frames = 0;
   }
 
   start() {
@@ -137,6 +138,7 @@ export class Compositor {
   }
 
   render() {
+    this.frames++;
     const ctx = this.ctx, cw = this.canvas.width, ch = this.canvas.height;
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
     const pg = this.sources.get(this.program), pv = this.sources.get(this.preview);

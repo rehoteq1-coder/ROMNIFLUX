@@ -137,15 +137,18 @@ function drawQr(canvas, text) {
 /* Recorder */
 $('rec-btn').onclick = async () => {
   if (!studio.rec.active) {
-    studio.rec.start(studio.comp.captureStream(30), studio.audio.outputStream());
+    studio.rec.start(studio.comp.captureStream(30), studio.audio.outputStream(), 30, () => studio.comp.frames);
     $('rec-btn').textContent = 'STOP REC'; $('rec-btn').classList.add('rec-on');
     log('recording');
   } else {
     const blob = await studio.rec.stop();
-    studio.rec.download(blob);
-    log(`recording saved (${(blob.size / 1048576).toFixed(1)} MB)`);
+    if (blob && blob.size) {
+      studio.rec.download(blob);
+      log(`recording saved (${(blob.size / 1048576).toFixed(1)} MB)`);
+    } else {
+      log(`recording came back EMPTY — ${blob ? blob.diag : 'recorder was not active'}`);
+    }
     $('rec-btn').textContent = 'REC'; $('rec-btn').classList.remove('rec-on');
-    log('recording saved');
   }
 };
 
