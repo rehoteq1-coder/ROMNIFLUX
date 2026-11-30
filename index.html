@@ -64,6 +64,7 @@
     <button id="companion-new" style="margin-top:8px;">New session code</button>
     <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=<span id="companion-code2">—</span></div>
     <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
+    <canvas id="companion-qr" width="180" height="180" style="display:none; border-radius:8px; margin-top:8px; background:#fff;"></canvas>
     <div class="panel-h">System log</div>
     <div id="log"></div>
   </div>
@@ -93,6 +94,7 @@
   <input type="range" id="tbar" min="0" max="1000" value="1000"/>
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="src/main.js"></script>
 <script>
   document.getElementById('companion-new').addEventListener('click', () => {

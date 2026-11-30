@@ -95,6 +95,6 @@ export class CompanionHub {
   /* Stream into a source the compositor can take. */
   toSource(code, stream, label) {
     const el = makeVideoEl(stream);
-    return { label: `${label || 'Mobile'} Cam`, type: 'companion', stream, el, sessionCode: code };
+    return { label: `${label || 'Phone'} Cam`, type: 'companion', stream, el, sessionCode: code };
   }
 }
