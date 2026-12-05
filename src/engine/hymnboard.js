@@ -30,7 +30,7 @@ export function searchHymns(q) {
     }
     const title = norm(hymnTitle(h));
     const secs = norm((h.se || '') + ' ' + (h.sy || ''));
-    const body = norm(h.y.concat(h.e || []).map(s => s.t.join(' ')).join(' '));
+    const body = norm((h.y || []).concat(h.e || []).map(s => s.t.join(' ')).join(' '));
     if (rank < 0 && words.every(w => title.includes(w) || secs.includes(w))) rank = 2;
     if (rank < 0 && words.every(w => body.includes(w))) rank = 3;
     if (rank < 0 && words.some(w => w.length > 2 && (title.includes(w) || secs.includes(w)))) rank = 4;
@@ -130,13 +130,20 @@ export class HymnBoard {
     // header
     g.fillStyle = '#00d4ff'; g.font = "800 54px 'Segoe UI', sans-serif";
     g.fillText(`HYMN ${h.n}`, pad, 46);
-    const title = hymnTitle(h);
     g.fillStyle = '#e8ecf4'; g.font = "600 30px 'Segoe UI', sans-serif";
-    g.fillText(title.length > 62 ? title.slice(0, 62) + '…' : title, pad + 260, 58);
+    let title = hymnTitle(h);
+    let titleMax = W - pad * 2 - (pad + 260 - pad);
     if (h.se) {
-      g.fillStyle = '#9ba3bc'; g.font = "500 20px 'Segoe UI', sans-serif";
+      g.font = "500 20px 'Segoe UI', sans-serif";
+      titleMax -= (g.measureText(h.se).width + 30);
+      g.fillStyle = '#9ba3bc';
       g.textAlign = 'right'; g.fillText(h.se, W - pad, 62); g.textAlign = 'left';
     }
+    g.font = "600 30px 'Segoe UI', sans-serif";
+    while (title.length > 4 && g.measureText(title).width > titleMax) title = title.slice(0, -2);
+    if (title !== hymnTitle(h)) title = title.trimEnd() + '…';
+    g.fillStyle = '#e8ecf4';
+    g.fillText(title, pad + 260, 58);
     g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     // body: up to two blocks (Yoruba, English)
     const page = this.pages[this.pageIdx] || {};
