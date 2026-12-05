@@ -125,7 +125,8 @@ export class Compositor {
     const s = Math.min(cw / ew, ch / eh);
     const w = sw * s, h = sh * s;
     g.save();
-    if (rot) { g.translate(cw / 2, ch / 2); g.rotate(rot * Math.PI / 180); }
+    g.translate(cw / 2, ch / 2);
+    g.rotate(rot * Math.PI / 180);
     g.drawImage(frame, -w / 2, -h / 2, w, h);
     g.restore();
   }
