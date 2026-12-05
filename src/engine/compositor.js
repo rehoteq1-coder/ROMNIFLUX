@@ -26,7 +26,7 @@ export class Compositor {
   stop() { if (this._raf) cancelAnimationFrame(this._raf); }
 
   addSource(src) {
-    const entry = { ...src, lastDrawn: null };
+    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), lastDrawn: null };
     // offscreen holder keeps the last good frame for never-black behaviour
     entry.hold = document.createElement('canvas');
     entry.hold.width = this.canvas.width; entry.hold.height = this.canvas.height;
@@ -81,6 +81,14 @@ export class Compositor {
   }
 
   /* Manual T-bar: 0 = full preview, 1 = full program. */
+  rotate(id, dir = 1) {
+    const e = this.sources.get(id);
+    if (!e) return;
+    const cur = e.rotate != null ? e.rotate : this._rotFor(e, e.el && (e.el.videoWidth || e.width) || 0, e.el && (e.el.videoHeight || e.height) || 0);
+    e.rotate = (cur + 90 * dir + 360) % 360;
+    this.render(); this._emit();
+  }
+
   setTbar(t) { this.transition.t = Math.max(0, Math.min(1, t)); this.render(); }
 
   _commit() {
@@ -92,18 +100,34 @@ export class Compositor {
 
   /* Fit a frame onto the 16:9 canvas. Portrait frames (a phone held upright)
      are rotated 90 degrees so they land landscape, like a real switcher. */
-  _fitDraw(g, frame) {
+  /* Rotation (deg, clockwise) comes from a manual ROT press, else auto from the
+     phone's own orientation: portrait frames from a landscape-held phone stand
+     up 90deg one way (landscape-secondary the other), portrait-held phones stay
+     upright. Landscape frames never rotate. */
+  _rotFor(entry, sw, sh) {
+    if (entry && entry.rotate != null) return entry.rotate;
+    const o = (entry && entry.orient) || '';
+    if (sh > sw) {
+      if (/landscape-secondary/i.test(o)) return 270;
+      if (/landscape/i.test(o)) return 90;
+      return 0;
+    }
+    return 0;
+  }
+
+  _fitDraw(g, frame, entry = {}) {
     const cw = this.canvas.width, ch = this.canvas.height;
     const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
     if (!sw || !sh) return;
-    if (sh > sw) {
-      const s = Math.min(cw / sh, ch / sw), dw = sw * s, dh = sh * s;
-      g.save(); g.translate(cw / 2, ch / 2); g.rotate(-Math.PI / 2);
-      g.drawImage(frame, -dw / 2, -dh / 2, dw, dh); g.restore();
-    } else {
-      const s = Math.min(cw / sw, ch / sh), w = sw * s, h = sh * s;
-      g.drawImage(frame, (cw - w) / 2, (ch - h) / 2, w, h);
-    }
+    const rot = this._rotFor(entry, sw, sh);
+    const swap = rot % 180 !== 0;
+    const ew = swap ? sh : sw, eh = swap ? sw : sh;
+    const s = Math.min(cw / ew, ch / eh);
+    const w = sw * s, h = sh * s;
+    g.save();
+    if (rot) { g.translate(cw / 2, ch / 2); g.rotate(rot * Math.PI / 180); }
+    g.drawImage(frame, -w / 2, -h / 2, w, h);
+    g.restore();
   }
 
   _drawSource(ctx, entry, alpha, wipeX) {
@@ -118,10 +142,10 @@ export class Compositor {
         ctx.save();
         if (alpha < 1) ctx.globalAlpha = alpha;
         if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, ch); ctx.clip(); }
-        this._fitDraw(ctx, frame);
+        this._fitDraw(ctx, frame, entry);
         ctx.restore();
         // record last good frame
-        this._fitDraw(entry.hold.getContext('2d'), frame);
+        this._fitDraw(entry.hold.getContext('2d'), frame, entry);
         entry.lastDrawn = true;
         return;
       }
@@ -168,7 +192,7 @@ export class Compositor {
   state() {
     return {
       program: this.program, preview: this.preview,
-      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type })),
+      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient })),
       transition: { ...this.transition }
     };
   }

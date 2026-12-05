@@ -1,7 +1,9 @@
 /* ROMNIFLUX v3 — Companion (phone-as-camera), studio side.
-   Ported from v2's working WebRTC flow: studio listens on a 6-char session code,
-   phone posts its offer to Firebase RTDB, studio answers, ICE both ways.
-   Default path is the church's own hotspot/LAN; Firebase only does pairing. */
+   Firebase RTDB pairs the phone; the studio answers and speaks ICE.
+   One source per phone: the video track fires the stream and the audio track
+   rides along on the same MediaStream, so the desk gets ONE entry, not two.
+   The phone's orientation rides with the offer so the studio can stand the
+   picture up the right way. */
 import { makeVideoEl } from '../engine/media.js';
 
 const FB_CONFIG = {
@@ -17,8 +19,10 @@ export class CompanionHub {
   constructor(hooks = {}) {
     this.onStream = hooks.onStream || (() => {});
     this.onStatus = hooks.onStatus || (() => {});
+    this.onError = hooks.onError || (() => {});
     this.db = null;
-    this.peers = new Map(); // code -> { pc, ref listeners }
+    this.peers = new Map();   // code -> { pc, oid, mix, started, unsub, discTimer, orient }
+    this.listening = new Set();
     this.codes = new Set();
   }
 
@@ -49,7 +53,7 @@ export class CompanionHub {
   /* Open a session: returns the code phones join with. */
   async openSession(code) {
     await this.init();
-    this._listen(code);
+    if (!this.listening.has(code)) { this._listen(code); this.listening.add(code); }
     this.onStatus(`waiting for camera on code ${code}`);
     return code;
   }
@@ -58,43 +62,94 @@ export class CompanionHub {
     const base = this.db.ref(`omniflux/sessions/${code}`);
     const offerRef = base.child('companion_offer');
     const iceRef = base.child('companion_ice');
+    const orientRef = base.child('companion_orient');
     offerRef.on('value', async snap => {
       const offer = snap.val();
-      if (!offer || !offer.sdp || this.peers.has(code)) return;
+      if (!offer || !offer.sdp) return;
+      const prev = this.peers.get(code);
+      if (prev) {
+        if (prev.oid === offer.oid) return;      // same pairing attempt, already handled
+        // the phone re-paired: drop the old connection before answering anew
+        if (prev.unsub) prev.unsub();
+        clearTimeout(prev.discTimer);
+        try { prev.pc.close(); } catch (e) {}
+        this.peers.delete(code);
+      }
       const pc = new RTCPeerConnection(ICE);
-      this.peers.set(code, { pc });
-      pc.ontrack = e => { if (e.streams[0]) this.onStream(code, e.streams[0], offer.device || 'Mobile'); };
+      const entry = { pc, oid: offer.oid || null, orient: offer.orient || '', started: false, mix: null };
+      this.peers.set(code, entry);
+      orientRef.on('value', s => { entry.orient = s.val() || entry.orient; });
+      pc.ontrack = e => {
+        if (e.track.kind !== 'video') {
+          if (entry.mix) { try { entry.mix.addTrack(e.track); } catch (err) {} }
+          else { (entry.audioWait = entry.audioWait || []).push(e.track); }
+          return;
+        }
+        if (entry.started) return;
+        entry.started = true;
+        const mix = new MediaStream([e.track]);
+        (entry.audioWait || []).forEach(t => { try { mix.addTrack(t); } catch (err) {} });
+        entry.audioWait = [];
+        entry.mix = mix;
+        this.onStream(code, mix, offer.device || 'Phone');
+      };
       pc.onicecandidate = e => { if (e.candidate) base.child('studio_ice').push(e.candidate.toJSON()); };
       pc.onconnectionstatechange = () => {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
-        if (['failed', 'disconnected'].includes(pc.connectionState)) {
-          // auto-reconnect: clear the offer so the phone can re-offer into the same slot
-          offerRef.remove();
+        if (pc.connectionState === 'connected') clearTimeout(entry.discTimer);
+        if (pc.connectionState === 'disconnected') {
+          // brief drops recover on their own; re-pair only after 6s of dead air
+          entry.discTimer = setTimeout(() => {
+            if (['disconnected', 'failed'].includes(pc.connectionState)) {
+              if (entry.unsub) entry.unsub();
+              try { pc.close(); } catch (e2) {}
+              this.peers.delete(code);
+              offerRef.remove().catch(() => {});
+              this.onStatus(`camera ${code}: lost, waiting for the phone to rejoin`);
+            }
+          }, 6000);
+        }
+        if (pc.connectionState === 'failed') {
+          if (entry.unsub) entry.unsub();
+          try { pc.close(); } catch (e2) {}
           this.peers.delete(code);
+          offerRef.remove().catch(() => {});
+          this.onStatus(`camera ${code}: failed, waiting for the phone to rejoin`);
         }
       };
-      await pc.setRemoteDescription(new RTCSessionDescription({ type: offer.type, sdp: offer.sdp }));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      base.child('studio_answer').set({ type: answer.type, sdp: answer.sdp });
-      const iceOnce = iceRef.on('child_added', async s => {
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription({ type: offer.type, sdp: offer.sdp }));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        base.child('studio_answer').set({ type: answer.type, sdp: answer.sdp, oid: offer.oid || null });
+      } catch (e) {
+        this.onError(`pairing ${code} failed: ${e.message}`);
+        if (entry.unsub) entry.unsub();
+        try { pc.close(); } catch (e2) {}
+        this.peers.delete(code);
+      }
+      const iceOnce = s => {
         const c = s.val();
-        if (c && pc.remoteDescription) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
-      });
-      this.peers.get(code).unsub = () => { iceRef.off('child_added', iceOnce); };
+        if (c && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+      };
+      iceRef.on('child_added', iceOnce);
+      entry.unsub = () => { iceRef.off('child_added', iceOnce); orientRef.off(); };
     });
   }
 
+  getOrient(code) { const p = this.peers.get(code); return p ? (p.orient || '') : ''; }
+
   closeSession(code) {
     const p = this.peers.get(code);
-    if (p) { p.unsub && p.unsub(); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
+    if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
+    this.listening.delete(code);
     if (this.db) this.db.ref(`omniflux/sessions/${code}`).remove().catch(() => {});
     this.codes.delete(code);
   }
 
   /* Stream into a source the compositor can take. */
-  toSource(code, stream, label) {
+  toSource(code, stream, label, orient) {
     const el = makeVideoEl(stream);
-    return { label: `${label || 'Phone'} Cam`, type: 'companion', stream, el, sessionCode: code };
+    return { label: `${label || 'Phone'} Cam`, type: 'companion', stream, el, sessionCode: code, orient: orient || '' };
   }
 }

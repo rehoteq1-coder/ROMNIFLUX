@@ -66,6 +66,7 @@ const FB_CONFIG = {
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
+let oid = null, answerCb = null, iceCb = null, base = null;
 
 function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
 
@@ -78,52 +79,89 @@ function constraints() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 }));
 
+/* Open the camera only when we do not already hold a live one: Android refuses
+   (or silently repeats) a second request while the first still runs. */
+async function ensureMedia() {
+  if (videoTrack && videoTrack.readyState === 'live') return;
+  const stream = await navigator.mediaDevices.getUserMedia(constraints());
+  videoTrack = stream.getVideoTracks()[0];
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    micGainNode = audioCtx.createGain(); micGainNode.gain.value = muted ? 0 : Number($('micgain').value) / 100;
+    const dest = audioCtx.createMediaStreamDestination();
+    src.connect(micGainNode); micGainNode.connect(dest);
+    audioTrack = dest.stream.getAudioTracks()[0];
+  }
+  $('preview').srcObject = new MediaStream([videoTrack]);
+  const st = videoTrack.getSettings();
+  status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
+}
+
+function publishOrient() {
+  if (!code || !db) return;
+  const t = (screen.orientation && screen.orientation.type) || 'unknown';
+  db.ref(`omniflux/sessions/${code}/companion_orient`).set(t).catch(() => {});
+}
+
 async function start() {
   code = $('code').value.trim().toUpperCase();
   if (code.length !== 6) { status('Enter the 6-character code.', 'bad'); return; }
   $('go').disabled = true;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia(constraints());
-    videoTrack = stream.getVideoTracks()[0];
-    // mic routed through WebAudio so the level slider actually shapes what the studio receives
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
-    micGainNode = audioCtx.createGain(); micGainNode.gain.value = 1;
-    const dest = audioCtx.createMediaStreamDestination();
-    src.connect(micGainNode); micGainNode.connect(dest);
-    audioTrack = dest.stream.getAudioTracks()[0];
-    $('preview').srcObject = new MediaStream([videoTrack]);
-    const st = videoTrack.getSettings();
-    status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
-  } catch (e) { status('Camera permission needed.', 'bad'); $('go').disabled = false; return; }
+  try { await ensureMedia(); }
+  catch (e) { status('Camera permission needed (' + e.name + ').', 'bad'); $('go').disabled = false; return; }
   $('controls').style.display = 'grid';
   $('audiopanel').style.display = 'block';
   $('qualpanel').style.display = 'block';
   if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
   db = firebase.database();
+  await pair();
+}
+
+/* One pairing attempt: fresh ids, old answer wiped, so a stale reply from an
+   earlier attempt can never be applied to the new connection. */
+async function pair() {
+  base = db.ref(`omniflux/sessions/${code}`);
+  oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (answerCb) base.child('studio_answer').off('value', answerCb);
+  if (iceCb) base.child('studio_ice').off('child_added', iceCb);
+  await Promise.all([
+    base.child('studio_answer').remove(),
+    base.child('studio_ice').remove(),
+    base.child('companion_ice').remove()
+  ]).catch(() => {});
+  if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE);
   pc.addTrack(videoTrack, new MediaStream([videoTrack]));
   pc.addTrack(audioTrack, new MediaStream([audioTrack]));
-  pc.onicecandidate = e => { if (e.candidate) db.ref(`omniflux/sessions/${code}/companion_ice`).push(e.candidate.toJSON()); };
+  pc.onicecandidate = e => { if (e.candidate) base.child('companion_ice').push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
-    status(stateLabel(pc.connectionState), pc.connectionState === 'connected' || pc.connectionState === 'connected' ? 'ok' : '');
+    status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
     if (pc.connectionState === 'failed') retry();
+    if (pc.connectionState === 'disconnected') {
+      setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
+    }
   };
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  await db.ref(`omniflux/sessions/${code}/companion_offer`).set({ type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' });
-  db.ref(`omniflux/sessions/${code}/studio_answer`).on('value', async snap => {
+  await base.child('companion_offer').set({ type: offer.type, sdp: offer.sdp, oid, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' });
+  publishOrient();
+  if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
+  answerCb = snap => {
     const ans = snap.val();
-    if (ans && pc.signalingState !== 'stable') {
-      await pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp }));
-      const st = videoTrack.getSettings();
-      status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+    if (ans && ans.oid === oid && pc && pc.signalingState === 'have-local-offer') {
+      pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp })).then(() => {
+        const st = videoTrack.getSettings();
+        status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+      }).catch(e => { status('Answer failed: ' + e.message, 'bad'); retry(); });
     }
-  });
-  db.ref(`omniflux/sessions/${code}/studio_ice`).on('child_added', async snap => {
+  };
+  base.child('studio_answer').on('value', answerCb);
+  iceCb = snap => {
     const c = snap.val();
-    if (c && pc.remoteDescription) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
-  });
+    if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+  };
+  base.child('studio_ice').on('child_added', iceCb);
 }
 
 function stateLabel(s) {
@@ -134,31 +172,44 @@ function stateLabel(s) {
   return 'Connection: ' + s;
 }
 
-/* Swap the live video track without tearing down the connection. */
+/* Swap the live video track without tearing down the connection.
+   The old track is stopped FIRST: Android holds the camera, so asking for a
+   second stream while the first still runs fails or returns the same camera. */
 async function swapVideo() {
-  const s = await navigator.mediaDevices.getUserMedia(constraints());
+  const old = videoTrack;
+  videoTrack = null;
+  if (old) old.stop();
+  let s;
+  try { s = await navigator.mediaDevices.getUserMedia(constraints()); }
+  catch (e) {
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }
+    catch (e2) {
+      videoTrack = old || null;
+      if (videoTrack) $('preview').srcObject = new MediaStream([videoTrack]);
+      throw e2;
+    }
+  }
   const t = s.getVideoTracks()[0];
-  if (videoTrack) videoTrack.stop();
   videoTrack = t;
   $('preview').srcObject = new MediaStream([videoTrack]);
   const sender = pc ? pc.getSenders().find(x => x.track && x.track.kind === 'video') : null;
-  if (sender) await sender.replaceTrack(t);
-  const st = videoTrack.getSettings();
+  if (sender) { try { await sender.replaceTrack(t); } catch (e) { status('Studio link: ' + e.message, 'bad'); } }
+  const st = t.getSettings();
   return `${st.width || '?'}x${st.height || '?'}`;
 }
 
 $('flip').onclick = async () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   try { const r = await swapVideo(); status(`Camera flipped · ${r}`, 'ok'); }
-  catch (e) { status('Flip failed: ' + e.message, 'bad'); }
+  catch (e) { status('Flip failed: ' + (e.name || '') + ' ' + e.message, 'bad'); }
 };
 
 $('quality').onchange = async () => {
   try { const r = await swapVideo(); status(`Quality ${$('quality').value}p · ${r}`, 'ok'); }
-  catch (e) { status('Quality change failed: ' + e.message, 'bad'); }
+  catch (e) { status('Quality change failed: ' + (e.name || '') + ' ' + e.message, 'bad'); }
 };
 
-$('micgain').oninput = e => { if (micGainNode) micGainNode.gain.value = Number(e.target.value) / 100; };
+$('micgain').oninput = e => { if (micGainNode) micGainNode.gain.value = muted ? 0 : Number(e.target.value) / 100; };
 
 $('mute').onclick = () => {
   muted = !muted;
@@ -167,9 +218,11 @@ $('mute').onclick = () => {
 };
 
 function retry() {
-  if (!code) return;
-  db.ref(`omniflux/sessions/${code}/companion_offer`).remove().then(() => setTimeout(start, 1500)).catch(() => {});
+  if (!code || !db) return;
+  status('Reconnecting…');
+  pair();
 }
+
 $('go').onclick = start;
 if (new URLSearchParams(location.search).get('code')) { $('code').value = new URLSearchParams(location.search).get('code'); start(); }
 </script>

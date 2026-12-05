@@ -14,6 +14,14 @@ const studio = {
   live: null, dests: []
 };
 
+/* Any crash lands in the SYSTEM LOG so a misbehaving button can be named. */
+window.addEventListener('error', e => log('error: ' + e.message));
+window.addEventListener('unhandledrejection', e => log('error: ' + ((e.reason && e.reason.message) || String(e.reason))));
+
+/* localStorage can be blocked in an installed app; never let that kill wiring. */
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
 async function boot() {
   studio.comp = new Compositor($('program-canvas'));
   studio.comp.start();
@@ -28,7 +36,12 @@ async function boot() {
     studio.display.start(12);
     log('projector feed on');
   };
-  studio.companions.onStream = (code, stream, label) => addSourceStream(studio.companions.toSource(code, stream, label));
+  studio.companions.onStream = (code, stream, label) => {
+    const prev = studio.comp.state().sources.find(s => s.sessionCode === code);
+    if (prev) { studio.audio.detach(prev.id); studio.comp.removeSource(prev.id); }
+    addSourceStream(studio.companions.toSource(code, stream, label, studio.companions.getOrient(code)));
+  };
+  studio.companions.onError = s => log('companion: ' + s);
   studio.companions.onStatus = s => $('companion-status').textContent = s;
   $('companion-url').textContent = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
   await refreshCameras();
@@ -36,6 +49,7 @@ async function boot() {
   meterLoop();
   log('studio ready');
 }
+boot().catch(e => log('startup failed: ' + e.message));
 
 function addSourceStream(src) {
   const id = studio.nextId++;
@@ -69,6 +83,7 @@ function renderSources() {
       <span class="src-actions">
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
+        ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
       <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
@@ -81,6 +96,7 @@ $('source-list').addEventListener('click', e => {
   const id = Number(b.dataset.id);
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
+  if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); renderSources(); }
 });
 
@@ -116,10 +132,15 @@ $('source-list').addEventListener('input', e => {
 
 /* Companion session */
 $('companion-new').onclick = async () => {
-  studio.sessionCode = studio.companions.newCode();
-  await studio.companions.openSession(studio.sessionCode);
-  $('companion-code').textContent = studio.sessionCode;
-  drawQr($('companion-qr'), `${$('companion-url').textContent}?code=${studio.sessionCode}`);
+  try {
+    studio.sessionCode = studio.companions.newCode();
+    await studio.companions.openSession(studio.sessionCode);
+    $('companion-code').textContent = studio.sessionCode;
+    drawQr($('companion-qr'), `${$('companion-url').textContent}?code=${studio.sessionCode}`);
+  } catch (e) {
+    log('companion pairing failed: ' + e.message);
+    $('companion-status').textContent = 'pairing failed: ' + e.message;
+  }
 };
 
 function drawQr(canvas, text) {
@@ -163,7 +184,7 @@ function renderDests() {
       <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
     </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
 }
-function saveDests() { localStorage.setItem(DEST_KEY, JSON.stringify(studio.dests)); renderDests(); }
+function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); renderDests(); }
 $('dest-add').onclick = () => {
   const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
   if (!url) { log('destination needs an rtmp URL'); return; }
@@ -177,8 +198,8 @@ $('dest-list').addEventListener('click', e => {
   studio.dests = studio.dests.filter(d => String(d.id) !== b.dataset.id);
   saveDests();
 });
-$('relay-url').value = localStorage.getItem(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
-$('relay-url').onchange = e => localStorage.setItem(RELAY_KEY, e.target.value.trim());
+$('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
+$('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
 $('relay-pack').onclick = () => {
   const txt = studio.dests.map(d => `${d.name}|${d.url}`).join('\n') + '\n';
   const a = document.createElement('a');
@@ -196,6 +217,7 @@ function setLiveState(s) {
   btn.classList.toggle('rec-on', s === 'live');
 }
 $('go-live').onclick = async () => {
+  if (!studio.live) { log('broadcast panel is down, reload the studio'); return; }
   if (studio.live.active) { studio.live.stop(); log('stream ended'); return; }
   if (!studio.dests.length) log('tip: add a destination first, or GO LIVE to test the relay only');
   try {
@@ -203,11 +225,14 @@ $('go-live').onclick = async () => {
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
 };
-studio.dests = (() => { try { return JSON.parse(localStorage.getItem(DEST_KEY)) || []; } catch { return []; } })();
-renderDests();
-studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
-
-boot();
+try {
+  studio.dests = (() => { try { return JSON.parse(lsGet(DEST_KEY)) || []; } catch (e) { return []; } })();
+  renderDests();
+  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
+} catch (e) {
+  log('broadcast panel failed: ' + e.message);
+  studio.live = { active: false, start: async () => { throw new Error('broadcast panel failed to load'); }, stop() {} };
+}
 
 /* Installable desktop app (PWA) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
