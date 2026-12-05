@@ -29,6 +29,7 @@ export async function addFile(label, fileOrUrl) {
   v.src = fileOrUrl instanceof File ? URL.createObjectURL(fileOrUrl) : fileOrUrl;
   v.muted = true; v.playsInline = true; v.loop = true;
   await new Promise((res, rej) => { v.oncanplay = res; v.onerror = rej; });
+  try { await v.play(); } catch (err) { /* autoplay refused; first frame still draws */ }
   const stream = v.captureStream(30);
   return { label: label || 'Media', type: 'file', el: v, stream };
 }
