@@ -16,6 +16,7 @@ export class AudioDesk {
   }
 
   async attach(id, stream) {
+    if (!stream || !stream.getAudioTracks().length) return; // video-only source (companion audio lands a beat later)
     await this.init();
     if (this.ctx.state === 'suspended') await this.ctx.resume();
     if (this.channels.has(id)) this.detach(id);

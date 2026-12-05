@@ -20,6 +20,7 @@ export class CompanionHub {
     this.onStream = hooks.onStream || (() => {});
     this.onStatus = hooks.onStatus || (() => {});
     this.onError = hooks.onError || (() => {});
+    this.onAudio = hooks.onAudio || (() => {});
     this.db = null;
     this.peers = new Map();   // code -> { pc, oid, mix, started, unsub, discTimer, orient }
     this.listening = new Set();
@@ -81,14 +82,14 @@ export class CompanionHub {
       orientRef.on('value', s => { entry.orient = s.val() || entry.orient; });
       pc.ontrack = e => {
         if (e.track.kind !== 'video') {
-          if (entry.mix) { try { entry.mix.addTrack(e.track); } catch (err) {} }
+          if (entry.mix) { try { entry.mix.addTrack(e.track); this.onAudio(code, e.track); } catch (err) {} }
           else { (entry.audioWait = entry.audioWait || []).push(e.track); }
           return;
         }
         if (entry.started) return;
         entry.started = true;
         const mix = new MediaStream([e.track]);
-        (entry.audioWait || []).forEach(t => { try { mix.addTrack(t); } catch (err) {} });
+        (entry.audioWait || []).forEach(t => { try { mix.addTrack(t); this.onAudio(code, t); } catch (err) {} });
         entry.audioWait = [];
         entry.mix = mix;
         this.onStream(code, mix, offer.device || 'Phone');

@@ -42,6 +42,10 @@ async function boot() {
     addSourceStream(studio.companions.toSource(code, stream, label, studio.companions.getOrient(code)));
   };
   studio.companions.onError = s => log('companion: ' + s);
+  studio.companions.onAudio = code => {
+    const src = studio.comp.state().sources.find(s => s.sessionCode === code);
+    if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
+  };
   studio.companions.onStatus = s => $('companion-status').textContent = s;
   $('companion-url').textContent = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
   await refreshCameras();
@@ -55,7 +59,7 @@ function addSourceStream(src) {
   const id = studio.nextId++;
   src.id = id;
   studio.comp.addSource(src);
-  if (src.stream) studio.audio.attach(id, src.stream);
+  if (src.stream && src.stream.getAudioTracks && src.stream.getAudioTracks().length) studio.audio.attach(id, src.stream);
   renderSources();
   return id;
 }
