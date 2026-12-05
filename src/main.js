@@ -208,3 +208,6 @@ renderDests();
 studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
 
 boot();
+
+/* Installable desktop app (PWA) */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
