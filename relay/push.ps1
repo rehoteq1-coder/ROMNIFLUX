@@ -11,7 +11,7 @@ if ($Action -eq 'start') {
     $name = ($parts[0] -replace '[^A-Za-z0-9]', '_')
     $url = $parts[1].Trim()
     if (-not $url) { return }
-    $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-loglevel','warning','-i',$src,'-c:v','copy','-c:a','aac','-b:a','128k','-f','flv',$url) -RedirectStandardError (Join-Path $dir "$name.log") -PassThru -WindowStyle Hidden
+    $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-loglevel','warning','-i',$src,'-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-pix_fmt','yuv420p','-b:v','2500k','-maxrate','2500k','-bufsize','5000k','-c:a','aac','-b:a','128k','-f','flv',$url) -RedirectStandardError (Join-Path $dir "$name.log") -PassThru -WindowStyle Hidden
     Add-Content $pids $p.Id
   }
 } elseif ($Action -eq 'stop') {

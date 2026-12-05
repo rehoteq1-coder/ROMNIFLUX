@@ -6,6 +6,8 @@ hlsAddress: :8888
 webrtcAddress: :8889
 
 paths:
+  # any other path is accepted too (used by the no-key test loop: omniflux-test)
+  all_others:
   omniflux:
     # Windows (default):
     runOnReady: push-start.cmd
