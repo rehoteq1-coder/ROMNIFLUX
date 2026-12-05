@@ -100,18 +100,12 @@ export class Compositor {
 
   /* Fit a frame onto the 16:9 canvas. Portrait frames (a phone held upright)
      are rotated 90 degrees so they land landscape, like a real switcher. */
-  /* Rotation (deg, clockwise) comes from a manual ROT press, else auto from the
-     phone's own orientation: portrait frames from a landscape-held phone stand
-     up 90deg one way (landscape-secondary the other), portrait-held phones stay
-     upright. Landscape frames never rotate. */
+  /* Rotation (deg, clockwise) comes from a manual ROT press, else auto: every
+     portrait (taller than wide) frame stands up 90deg to fill the 16:9 program
+     landscape, however the phone is held. Landscape frames never rotate. */
   _rotFor(entry, sw, sh) {
     if (entry && entry.rotate != null) return entry.rotate;
-    const o = (entry && entry.orient) || '';
-    if (sh > sw) {
-      if (/landscape-secondary/i.test(o)) return 270;
-      if (/landscape/i.test(o)) return 90;
-      return 0;
-    }
+    if (sh > sw) return 90;
     return 0;
   }
 
