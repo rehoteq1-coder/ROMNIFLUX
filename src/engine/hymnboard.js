@@ -1,0 +1,173 @@
+/* ROMNIFLUX v3 — Hymn board
+   Renders a CCC hymn onto a canvas source: deep-purple brand background, big
+   hymn number and section, auto-fitted verse text in Yoruba, English or both.
+   A hymn is paged into displayable chunks; the two languages pair by verse. */
+import { HYMNS, RESERVED } from '../hymnbook.js';
+
+const norm = s => (s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function hymnTitle(h) {
+  const seg = (h.e && h.e[0]) || (h.y && h.y[0]);
+  let t = seg ? seg.t.join(' ') : '';
+  t = t.replace(/^\d+\s*[:.]?\s*/, '').trim();
+  return t.length > 46 ? t.slice(0, 46) + '…' : (t || `Hymn ${h.n}`);
+}
+
+export function isReserved(n) { return RESERVED.includes(Number(n)); }
+
+export function searchHymns(q) {
+  const nq = norm(q);
+  if (!nq) return HYMNS.slice(0, 30).map(h => ({ h, rank: 5 }));
+  const num = nq.replace(/ /g, '');
+  const words = nq.split(' ');
+  const res = [];
+  for (const h of HYMNS) {
+    const n = String(h.n);
+    let rank = -1;
+    if (/^\d+b?$/.test(num)) {
+      if (n === num) rank = 0;
+      else if (n.startsWith(num)) rank = 1;
+    }
+    const title = norm(hymnTitle(h));
+    const secs = norm((h.se || '') + ' ' + (h.sy || ''));
+    const body = norm(h.y.concat(h.e || []).map(s => s.t.join(' ')).join(' '));
+    if (rank < 0 && words.every(w => title.includes(w) || secs.includes(w))) rank = 2;
+    if (rank < 0 && words.every(w => body.includes(w))) rank = 3;
+    if (rank < 0 && words.some(w => w.length > 2 && (title.includes(w) || secs.includes(w)))) rank = 4;
+    if (rank < 0 && words.some(w => w.length > 2 && body.includes(w))) rank = 5;
+    if (rank >= 0) res.push({ h, rank });
+  }
+  res.sort((a, b) => a.rank - b.rank || Number(String(a.h.n).replace('b','')) - Number(String(b.h.n).replace('b','')));
+  return res.slice(0, 40);
+}
+
+const segKey = s => s.c ? 'c' : s.s ? 's' : `v${s.v}`;
+
+export function hymnPages(h, lang) {
+  let wantY = lang !== 'en' && h.y, wantE = lang !== 'yo' && h.e;
+  if (!wantY && !wantE) wantY = h.y;          // requested language missing in the book
+  if (lang === 'en' && !wantE) wantY = h.y;   // english-only display falls back
+  const ylist = wantY ? wantY.slice() : [];
+  const elist = wantE ? wantE.slice() : [];
+  const usedE = new Set();
+  const pages = [];
+  for (const y of ylist) {
+    let e = null;
+    if (wantE) {
+      const i = elist.findIndex((x, ix) => !usedE.has(ix) && segKey(x) === segKey(y));
+      if (i >= 0) { e = elist[i]; usedE.add(i); }
+    }
+    pages.push({ y, e });
+  }
+  for (let i = 0; i < elist.length; i++) if (!usedE.has(i)) pages.push({ y: null, e: elist[i] });
+  return pages;
+}
+
+export class HymnBoard {
+  constructor(canvas) {
+    canvas.width = 1280; canvas.height = 720;
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.hymn = null; this.lang = 'both'; this.pages = []; this.pageIdx = 0;
+    this._paint();
+  }
+  set(hymn, lang) {
+    this.hymn = hymn; this.lang = lang;
+    this.pages = hymnPages(hymn, lang);
+    this.pageIdx = 0; this._paint();
+  }
+  setLang(lang) { this.set(this.hymn, lang); }
+  step(d) {
+    if (!this.pages.length) return;
+    this.pageIdx = (this.pageIdx + d + this.pages.length) % this.pages.length;
+    this._paint();
+  }
+  info() { return { n: this.hymn ? this.hymn.n : '', page: this.pageIdx + 1, of: this.pages.length }; }
+
+  _wrap(lines, size, maxW) {
+    this.g.font = `600 ${size}px 'Segoe UI', system-ui, sans-serif`;
+    const out = [];
+    for (let l of lines) {
+      l = l.trim();
+      if (!l) { continue; }
+      let cur = '';
+      for (const w of l.split(' ')) {
+        const t = cur ? cur + ' ' + w : w;
+        if (this.g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; }
+        else cur = t;
+      }
+      if (cur) out.push(cur);
+    }
+    return out;
+  }
+  _fit(lines, maxW, maxH, minSize, maxSize) {
+    let lo = minSize, hi = maxSize, best = minSize;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const wl = this._wrap(lines, mid, maxW);
+      const hgt = wl.length * mid * 1.42;
+      if (hgt <= maxH) { best = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return best;
+  }
+  _paint() {
+    const g = this.g, W = this.canvas.width, H = this.canvas.height;
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
+    g.textBaseline = 'top';
+    if (!this.hymn) {
+      g.fillStyle = '#9ba3bc'; g.font = "600 42px 'Segoe UI', sans-serif";
+      g.textAlign = 'center'; g.fillText('Hymn display', W / 2, H / 2 - 30);
+      g.font = "400 24px 'Segoe UI', sans-serif";
+      g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
+      g.textAlign = 'left';
+      return;
+    }
+    const h = this.hymn;
+    const pad = 70;
+    // header
+    g.fillStyle = '#00d4ff'; g.font = "800 54px 'Segoe UI', sans-serif";
+    g.fillText(`HYMN ${h.n}`, pad, 46);
+    const title = hymnTitle(h);
+    g.fillStyle = '#e8ecf4'; g.font = "600 30px 'Segoe UI', sans-serif";
+    g.fillText(title.length > 62 ? title.slice(0, 62) + '…' : title, pad + 260, 58);
+    if (h.se) {
+      g.fillStyle = '#9ba3bc'; g.font = "500 20px 'Segoe UI', sans-serif";
+      g.textAlign = 'right'; g.fillText(h.se, W - pad, 62); g.textAlign = 'left';
+    }
+    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    // body: up to two blocks (Yoruba, English)
+    const page = this.pages[this.pageIdx] || {};
+    const blocks = [];
+    if (page.y) blocks.push({ seg: page.y, color: '#ffffff' });
+    if (page.e) blocks.push({ seg: page.e, color: '#c9cfe8' });
+    const bodyTop = 150, bodyBot = H - 84;
+    const labelH = blocks.length ? 34 : 0;
+    const perBlock = (bodyBot - bodyTop - (blocks.length - 1) * 26) / Math.max(blocks.length, 1);
+    let y = bodyTop;
+    for (const b of blocks) {
+      const s = b.seg;
+      const label = s.c ? 'Chorus' : s.s ? 'Tonic sol-fa' : (s.v != null ? `Verse ${s.v}` : '');
+      let textLines = s.t.slice();
+      if (label) {
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = "700 22px 'Segoe UI', sans-serif";
+        g.fillText(label, pad, y); y += labelH;
+      }
+      const size = this._fit(textLines, W - pad * 2, bodyTop + perBlock - y - 8, 20, 62);
+      const wrapped = this._wrap(textLines, size, W - pad * 2);
+      g.fillStyle = b.color; g.font = `600 ${size}px 'Segoe UI', sans-serif`;
+      for (const l of wrapped) { g.fillText(l, pad, y); y += size * 1.42; }
+      y = bodyTop + perBlock + (blocks.length > 1 ? 26 : 0);
+      if (blocks.indexOf(b) === 1) y = bodyTop + perBlock + 26;
+    }
+    // footer
+    const info = this.info();
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = "500 22px 'Segoe UI', sans-serif";
+    const lbl = (page.y && (page.y.c ? 'Chorus' : page.y.s ? 'Tonic sol-fa' : page.y.v != null ? `Verse ${page.y.v}` : '')) || '';
+    g.fillText(lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}`, pad, H - 58);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = "700 18px 'Segoe UI', sans-serif";
+    g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+  }
+}

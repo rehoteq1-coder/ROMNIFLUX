@@ -3,6 +3,8 @@ import { Compositor } from './engine/compositor.js';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js';
+import { HYMNS } from './hymnbook.js';
 import { CompanionHub } from './net/companion.js';
 import { DisplayFeed } from './net/display.js';
 import { WhipPublisher } from './net/whip.js';
@@ -101,7 +103,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
-  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); renderSources(); }
+  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); renderSources(); refreshHymnPanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -242,3 +244,76 @@ try {
 
 /* Installable desktop app (PWA) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+/* Hymn display: the CCC hymn book (Yoruba + English) as a canvas source.
+   Search by number or words, pick a hymn, it lands as a source you can TAKE. */
+studio.hymnBoards = new Map();   // source id -> { board, hymn, lang }
+let hymnActiveId = null;
+
+function refreshHymnPanel() {
+  const has = studio.hymnBoards.size > 0;
+  $('hymn-panel').style.display = has ? 'block' : 'none';
+  $('hymn-panel-h').style.display = has ? 'block' : 'none';
+  if (!has) return;
+  if (!studio.hymnBoards.has(hymnActiveId)) hymnActiveId = [...studio.hymnBoards.keys()][0];
+  const e = studio.hymnBoards.get(hymnActiveId);
+  const info = e.board.info();
+  const langName = e.lang === 'yo' ? 'Yoruba' : e.lang === 'en' ? 'English' : 'Yoruba + English';
+  $('hymn-now').textContent = `Hymn ${info.n} · ${langName}`;
+  $('hymn-page').textContent = `${info.page} / ${info.of}`;
+  document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.classList.toggle('sel', b.dataset.hlang === e.lang));
+}
+
+function addHymnSource(h, lang) {
+  const canvas = document.createElement('canvas');
+  const board = new HymnBoard(canvas);
+  board.set(h, lang || 'both');
+  const id = addSourceStream({ label: `Hymn ${h.n}`, type: 'hymn', el: canvas, stream: null });
+  studio.hymnBoards.set(id, { board, hymn: h, lang: lang || 'both' });
+  hymnActiveId = id;
+  refreshHymnPanel();
+  return id;
+}
+
+function renderHymnResults(q) {
+  const hits = searchHymns(q);
+  const box = $('hymn-results');
+  if (!hits.length) {
+    const num = (q || '').trim();
+    const why = num && /^\d+b?$/.test(num) && isReserved(num.replace('b',''))
+      ? `Hymn ${num} is reserved in the printed book, so it has no words here.`
+      : 'Nothing matches that search.';
+    box.innerHTML = `<div class="muted" style="padding:10px">${why}</div>`;
+    return;
+  }
+  box.innerHTML = hits.map(({ h }) => `
+    <div class="hymn-row" data-n="${h.n}">
+      <span class="hn">Hymn ${h.n}</span>
+      <span class="muted">${h.se || ''}</span>
+      <div class="hymn-first">${hymnTitle(h)}</div>
+    </div>`).join('');
+}
+
+$('add-hymn').onclick = () => {
+  $('hymn-overlay').classList.add('open');
+  renderHymnResults($('hymn-search').value || '');
+  $('hymn-search').focus();
+};
+$('hymn-search').oninput = e => renderHymnResults(e.target.value);
+$('hymn-results').onclick = e => {
+  const row = e.target.closest('.hymn-row'); if (!row) return;
+  const h = HYMNS.find(x => String(x.n) === row.dataset.n); if (!h) return;
+  addHymnSource(h, 'both');
+  $('hymn-overlay').classList.remove('open');
+  log(`hymn ${h.n} added`);
+};
+$('hymn-close').onclick = () => $('hymn-overlay').classList.remove('open');
+$('hymn-overlay').onclick = e => { if (e.target.id === 'hymn-overlay') $('hymn-overlay').classList.remove('open'); };
+
+document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.onclick = () => {
+  const e = studio.hymnBoards.get(hymnActiveId); if (!e) return;
+  e.lang = b.dataset.hlang; e.board.setLang(e.lang); refreshHymnPanel();
+});
+$('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); } };
+$('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); } };
+$('hymn-pick').onclick = () => { if ($('add-hymn').onclick) $('add-hymn').onclick(); };

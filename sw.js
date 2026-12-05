@@ -1,9 +1,11 @@
 /* ROMNIFLUX service worker: keeps the installed app fresh online and usable offline.
    Only same-origin app files are cached; Firebase and relay traffic passes through untouched. */
-const CACHE = 'romniflux-shell-v1';
+const CACHE = 'romniflux-shell-v2';
 const ASSETS = [
   './', './index.html', './companion.html', './display.html', './manifest.webmanifest',
   './src/main.js',
+  './src/hymnbook.js',
+  './src/engine/hymnboard.js',
   './src/engine/compositor.js', './src/engine/audio-desk.js', './src/engine/recorder.js', './src/engine/media.js',
   './src/net/companion.js', './src/net/display.js', './src/net/whip.js',
   './vendor/qrcode.js', './icons/icon-192.png', './icons/icon-512.png'
