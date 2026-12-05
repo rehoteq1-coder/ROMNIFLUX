@@ -188,7 +188,7 @@ function renderDests() {
       <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
     </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
 }
-function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); renderDests(); }
+function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }
 $('dest-add').onclick = () => {
   const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
   if (!url) { log('destination needs an rtmp URL'); return; }
@@ -210,6 +210,7 @@ $('relay-pack').onclick = () => {
   a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
   a.download = 'destinations.txt';
   a.click();
+  lsSet('romniflux.listSavedAt', String(Date.now()));
   log('relay list downloaded — save it over destinations.txt in the relay folder');
 };
 function setLiveState(s) {
@@ -224,6 +225,7 @@ $('go-live').onclick = async () => {
   if (!studio.live) { log('broadcast panel is down, reload the studio'); return; }
   if (studio.live.active) { studio.live.stop(); log('stream ended'); return; }
   if (!studio.dests.length) log('tip: add a destination first, or GO LIVE to test the relay only');
+  if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
   try {
     await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim() });
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
