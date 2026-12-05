@@ -3,7 +3,7 @@ import { Compositor } from './engine/compositor.js';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=6';
 import { HYMNS } from './hymnbook.js';
 import { CompanionHub } from './net/companion.js';
 import { DisplayFeed } from './net/display.js';

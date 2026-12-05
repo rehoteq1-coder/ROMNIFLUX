@@ -2,7 +2,7 @@
    Renders a CCC hymn onto a canvas source: deep-purple brand background, big
    hymn number and section, auto-fitted verse text in Yoruba, English or both.
    A hymn is paged into displayable chunks; the two languages pair by verse. */
-import { HYMNS, RESERVED } from '../hymnbook.js';
+import { HYMNS, RESERVED } from '../hymnbook.js?v=6';
 
 const norm = s => (s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
