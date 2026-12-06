@@ -103,7 +103,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
-  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); renderSources(); refreshHymnPanel(); }
+  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); renderSources(); refreshHymnPanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -317,3 +317,101 @@ document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.onclick = (
 $('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); } };
 $('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); } };
 $('hymn-pick').onclick = () => { if ($('add-hymn').onclick) $('add-hymn').onclick(); };
+/* Bible display: bundled KJV (English) + Yoruba Bible as a canvas source.
+   Book + chapter (optionally a verse range) lands on the purple board,
+   packed into pages that fit the screen. */
+studio.bibleBoards = new Map();
+let bibleActiveId = null;
+const bibleData = { kjv: null, yor: null, loading: null };
+
+function loadBibles() {
+  if (bibleData.loading) return bibleData.loading;
+  bibleData.loading = Promise.all([
+    fetch('./src/bible/kjv.json').then(r => r.json()),
+    fetch('./src/bible/yor.json').then(r => r.json())
+  ]).then(([kjv, yor]) => { bibleData.kjv = kjv; bibleData.yor = yor; })
+    .catch(e => { bibleData.loading = null; throw e; });
+  return bibleData.loading;
+}
+
+function refreshBiblePanel() {
+  const has = studio.bibleBoards.size > 0;
+  $('bible-panel').style.display = has ? 'block' : 'none';
+  $('bible-panel-h').style.display = has ? 'block' : 'none';
+  if (!studio.bibleBoards.has(bibleActiveId)) bibleActiveId = [...studio.bibleBoards.keys()][0];
+  const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;
+  const langName = e.lang === 'en' ? 'English' : e.lang === 'yo' ? 'Yoruba' : 'Yoruba + English';
+  $('bible-now').textContent = `${e.ref} · ${langName}`;
+  const info = e.board.info();
+  $('bible-page').textContent = `${info.page} / ${info.of}`;
+  document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.classList.toggle('sel', b.dataset.blang === e.lang));
+}
+
+function addBibleSource(bi, chap, from, to) {
+  const canvas = document.createElement('canvas');
+  const board = new BibleBoard(canvas);
+  const lang = 'both';
+  board.setPassage(bibleData.kjv, bibleData.yor, bi, chap, from, to, lang);
+  const id = addSourceStream({ label: `${bibleData.kjv[bi].name} ${chap + 1}`, type: 'bible', el: canvas, stream: null });
+  studio.bibleBoards.set(id, { board, bi, chap, from, to, lang, ref: board.ref });
+  bibleActiveId = id;
+  refreshBiblePanel();
+}
+
+function fillBookSelects() {
+  const bsel = $('bible-book'); bsel.innerHTML = '';
+  const mk = (label, from, to) => {
+    const og = document.createElement('optgroup'); og.label = label;
+    for (let i = from; i <= to; i++) {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = `${bibleData.kjv[i].name} · ${bibleData.yor[i].name}`;
+      og.appendChild(o);
+    }
+    bsel.appendChild(og);
+  };
+  mk('Old Testament', 0, 38); mk('New Testament', 39, 65);
+  const fillChaps = () => {
+    const bi = Number(bsel.value); const cs = $('bible-chap'); cs.innerHTML = '';
+    for (let c = 0; c < bibleData.kjv[bi].chapters.length; c++) {
+      const o = document.createElement('option'); o.value = c; o.textContent = c + 1; cs.appendChild(o);
+    }
+  };
+  bsel.onchange = fillChaps; fillChaps();
+}
+
+$('add-bible').onclick = async () => {
+  $('bible-overlay').classList.add('open');
+  $('bible-add').disabled = true;
+  $('bible-status').textContent = 'Loading the Bible files (first time only, about 10 MB)…';
+  try {
+    await loadBibles();
+    if (!$('bible-book').options.length) fillBookSelects();
+    $('bible-status').textContent = '';
+    $('bible-add').disabled = false;
+  } catch (e) {
+    $('bible-status').textContent = 'Could not load the Bible files. Check your internet once, then try again.';
+  }
+};
+$('bible-add').onclick = () => {
+  const bi = Number($('bible-book').value), chap = Number($('bible-chap').value);
+  const total = bibleData.kjv[bi].chapters[chap].length;
+  const m = ($('bible-verses').value || '').trim().match(/^(\d+)\s*(?:[-\u2013]\s*(\d+))?$/);
+  let from, to;
+  if (m) { from = Number(m[1]); to = m[2] ? Number(m[2]) : from; }
+  if (from > total) { from = to = null; }
+  addBibleSource(bi, chap, from, to);
+  $('bible-overlay').classList.remove('open');
+  log(`bible ${bibleData.kjv[bi].name} ${chap + 1} added`);
+};
+$('bible-close').onclick = () => $('bible-overlay').classList.remove('open');
+$('bible-overlay').onclick = e => { if (e.target.id === 'bible-overlay') $('bible-overlay').classList.remove('open'); };
+document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.onclick = () => {
+  const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;
+  e.lang = b.dataset.blang;
+  e.board.setPassage(bibleData.kjv, bibleData.yor, e.bi, e.chap, e.from, e.to, e.lang);
+  refreshBiblePanel();
+});
+$('bible-prev').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(-1); refreshBiblePanel(); } };
+$('bible-next').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(1); refreshBiblePanel(); } };
+$('bible-pick').onclick = () => { if ($('add-bible').onclick) $('add-bible').onclick(); };
+
