@@ -5,6 +5,7 @@ import { Recorder } from './engine/recorder.js';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=6';
 import { HYMNS } from './hymnbook.js';
+import { BibleBoard } from './engine/bibleboard.js?v=7';
 import { CompanionHub } from './net/companion.js';
 import { DisplayFeed } from './net/display.js';
 import { WhipPublisher } from './net/whip.js';
