@@ -11,6 +11,7 @@ export class Compositor {
     this.preview = null;
     this.transition = { mode: 'cut', durationMs: 500, t: 1, active: false };
     this.onchange = null;
+    this.onframe = null;
     this._raf = null;
     this._tick = null;
     this._transStarted = 0;
@@ -157,6 +158,11 @@ export class Compositor {
   }
 
   render() {
+    this._renderFrame();
+    if (this.onframe) { try { this.onframe(); } catch (e) {} }
+  }
+
+  _renderFrame() {
     this.frames++;
     const ctx = this.ctx, cw = this.canvas.width, ch = this.canvas.height;
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);

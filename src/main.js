@@ -1,7 +1,7 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js';
+import { Compositor } from './engine/compositor.js?v=2';
 import { AudioDesk } from './engine/audio-desk.js';
-import { Recorder } from './engine/recorder.js';
+import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=7';
 import { HYMNS } from './hymnbook.js';
@@ -166,9 +166,12 @@ function drawQr(canvas, text) {
 /* Recorder */
 $('rec-btn').onclick = async () => {
   if (!studio.rec.active) {
-    studio.rec.start(studio.comp.captureStream(30), studio.audio.outputStream(), 30, () => studio.comp.frames);
+    studio.comp.onframe = () => studio.rec.tick();
+    const ok = studio.rec.start(studio.comp.canvas, studio.audio.outputStream(), 30, () => studio.comp.frames,
+      msg => log(msg));
+    if (!ok) { log(`recording could not start — ${studio.rec.stats ? studio.rec.stats.error : 'unknown reason'}`); return; }
     $('rec-btn').textContent = 'STOP REC'; $('rec-btn').classList.add('rec-on');
-    log('recording');
+    log(`recording started (${studio.rec.mime}, capture ${studio.rec.manual ? 'manual' : 'auto'})`);
   } else {
     const blob = await studio.rec.stop();
     if (blob && blob.size) {
