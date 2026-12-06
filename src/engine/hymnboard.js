@@ -83,6 +83,23 @@ export class HymnBoard {
     this._paint();
   }
   info() { return { n: this.hymn ? this.hymn.n : '', page: this.pageIdx + 1, of: this.pages.length }; }
+  /* Edit support: the operator can fix a page's wording before it goes on air.
+     A line holding only --- separates the Yoruba block from the English one. */
+  pageText(idx) {
+    const p = this.pages[idx] || {};
+    const Y = p.y ? p.y.t.join('\n') : '';
+    const E = p.e ? p.e.t.join('\n') : '';
+    if (this.lang === 'both') return Y + '\n---\n' + E;
+    return this.lang === 'yo' ? Y : E;
+  }
+  editPage(idx, raw) {
+    this.overrides = this.overrides || {};
+    const parts = String(raw).split(/^\s*---\s*$/m).map(s => s.split('\n').map(x => x.trim()).filter(Boolean));
+    if (this.lang === 'both') this.overrides[idx] = { y: parts[0] || [], e: parts[1] || [] };
+    else if (this.lang === 'yo') this.overrides[idx] = { y: parts[0] || [], e: null };
+    else this.overrides[idx] = { y: null, e: parts[0] || [] };
+    this._paint();
+  }
 
   _wrap(lines, size, maxW) {
     this.g.font = `600 ${size}px 'Segoe UI', system-ui, sans-serif`;
@@ -147,9 +164,15 @@ export class HymnBoard {
     g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     // body: up to two blocks (Yoruba, English)
     const page = this.pages[this.pageIdx] || {};
+    const ov = (this.overrides || {})[this.pageIdx];
     const blocks = [];
-    if (page.y) blocks.push({ seg: page.y, color: '#ffffff' });
-    if (page.e) blocks.push({ seg: page.e, color: '#c9cfe8' });
+    if (ov) {
+      if (ov.y) blocks.push({ seg: { t: ov.y }, color: '#ffffff' });
+      if (ov.e) blocks.push({ seg: { t: ov.e }, color: '#c9cfe8' });
+    } else {
+      if (page.y) blocks.push({ seg: page.y, color: '#ffffff' });
+      if (page.e) blocks.push({ seg: page.e, color: '#c9cfe8' });
+    }
     const bodyTop = 150, bodyBot = H - 84;
     const labelH = blocks.length ? 34 : 0;
     const perBlock = (bodyBot - bodyTop - (blocks.length - 1) * 26) / Math.max(blocks.length, 1);
@@ -172,7 +195,7 @@ export class HymnBoard {
     // footer
     const info = this.info();
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = "500 22px 'Segoe UI', sans-serif";
-    const lbl = (page.y && (page.y.c ? 'Chorus' : page.y.s ? 'Tonic sol-fa' : page.y.v != null ? `Verse ${page.y.v}` : '')) || '';
+    const lbl = ov ? 'Edited' : ((page.y && (page.y.c ? 'Chorus' : page.y.s ? 'Tonic sol-fa' : page.y.v != null ? `Verse ${page.y.v}` : '')) || '');
     g.fillText(lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}`, pad, H - 58);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = "700 18px 'Segoe UI', sans-serif";
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';

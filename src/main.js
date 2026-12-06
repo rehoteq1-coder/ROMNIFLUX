@@ -3,9 +3,9 @@ import { Compositor } from './engine/compositor.js';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=6';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=7';
 import { HYMNS } from './hymnbook.js';
-import { BibleBoard } from './engine/bibleboard.js?v=7';
+import { BibleBoard } from './engine/bibleboard.js?v=8';
 import { CompanionHub } from './net/companion.js';
 import { DisplayFeed } from './net/display.js';
 import { WhipPublisher } from './net/whip.js';
@@ -86,6 +86,7 @@ function renderSources() {
   const st = studio.comp.state();
   $('source-list').innerHTML = st.sources.map(s => `
     <div class="source-row ${s.id === st.program ? 'on-program' : ''}" data-id="${s.id}">
+      <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
         <button data-act="pgm" data-id="${s.id}">PGM</button>
@@ -415,4 +416,44 @@ document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.onclick = 
 $('bible-prev').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(-1); refreshBiblePanel(); } };
 $('bible-next').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(1); refreshBiblePanel(); } };
 $('bible-pick').onclick = () => { if ($('add-bible').onclick) $('add-bible').onclick(); };
+/* Edit-before-air: touch up the words on the current page of a hymn or Bible
+   board before it goes to the main screen. */
+let editTarget = null;
+function openEditor(kind) {
+  const map = kind === 'hymn' ? studio.hymnBoards : studio.bibleBoards;
+  const id = kind === 'hymn' ? hymnActiveId : bibleActiveId;
+  const e = map.get(id); if (!e) return;
+  editTarget = { kind, id };
+  $('edit-text').value = e.board.pageText(e.board.pageIdx);
+  $('edit-overlay').classList.add('open');
+  $('edit-text').focus();
+}
+$('hymn-edit').onclick = () => openEditor('hymn');
+$('bible-edit').onclick = () => openEditor('bible');
+$('edit-save').onclick = () => {
+  if (editTarget) {
+    const map = editTarget.kind === 'hymn' ? studio.hymnBoards : studio.bibleBoards;
+    const e = map.get(editTarget.id);
+    if (e) e.board.editPage(e.board.pageIdx, $('edit-text').value);
+  }
+  $('edit-overlay').classList.remove('open');
+  log('page text edited');
+};
+$('edit-cancel').onclick = () => $('edit-overlay').classList.remove('open');
+$('edit-overlay').onclick = e => { if (e.target.id === 'edit-overlay') $('edit-overlay').classList.remove('open'); };
+
+/* Source previews: a small live picture of every source in the list. */
+setInterval(() => {
+  document.querySelectorAll('#source-list canvas[data-thumb]').forEach(c => {
+    const g = c.getContext('2d');
+    g.fillStyle = '#101318'; g.fillRect(0, 0, c.width, c.height);
+    const entry = studio.comp.sources.get(Number(c.dataset.thumb));
+    const el = entry && entry.el;
+    if (!el) return;
+    try {
+      if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth)) return;
+      g.drawImage(el, 0, 0, c.width, c.height);
+    } catch (e) {}
+  });
+}, 700);
 

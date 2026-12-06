@@ -47,6 +47,28 @@ export class BibleBoard {
     this._paint();
   }
   info() { return { page: this.pageIdx + 1, of: this.pages.length }; }
+  /* Edit support: the operator can fix a page's wording before it goes on air.
+     A line holding only --- separates the Yoruba block from the English one;
+     a leading verse number on a line is kept as its verse number. */
+  pageText(idx) {
+    const page = this.pages[idx] || [];
+    const y = page.map(v => `${v.v} ${v.y || v.e}`).join('\n');
+    const e = page.map(v => `${v.v} ${v.e}`).join('\n');
+    if (this.lang === 'both') return y + '\n---\n' + e;
+    return this.lang === 'yo' ? y : e;
+  }
+  editPage(idx, raw) {
+    this.overrides = this.overrides || {};
+    const parse = s => String(s).split('\n').map(x => x.trim()).filter(Boolean).map(l => {
+      const m = l.match(/^(\d+)\s+(.*)$/);
+      return m ? { v: Number(m[1]), t: m[2] } : { v: null, t: l };
+    });
+    const parts = String(raw).split(/^\s*---\s*$/m).map(parse);
+    if (this.lang === 'both') this.overrides[idx] = { y: parts[0] || [], e: parts[1] || [] };
+    else if (this.lang === 'yo') this.overrides[idx] = { y: parts[0] || [], e: null };
+    else this.overrides[idx] = { y: null, e: parts[0] || [] };
+    this._paint();
+  }
 
   _wrap(text, size, maxW) {
     this.g.font = `600 ${size}px 'Segoe UI', system-ui, sans-serif`;
@@ -108,33 +130,33 @@ export class BibleBoard {
     g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     const page = this.pages[this.pageIdx] || [];
     const wantY = this.lang !== 'en', wantE = this.lang !== 'yo';
+    const ov = (this.overrides || {})[this.pageIdx];
+    const rows = [];
+    if (ov) {
+      if (ov.y) for (const r of ov.y) rows.push({ n: r.v, t: r.t, size: sizeY, color: '#ffffff' });
+      if (ov.e) for (const r of ov.e) rows.push({ n: r.v, t: r.t, size: sizeE, color: '#c9cfe8' });
+    } else {
+      for (const vs of page) {
+        if (wantY) rows.push({ n: vs.v, t: vs.y || vs.e, size: sizeY, color: '#ffffff' });
+        if (wantE) rows.push({ n: vs.v, t: vs.e, size: sizeE, color: '#c9cfe8' });
+      }
+    }
     const maxW = W - pad * 2 - 46, bodyTop = 150, bodyBot = H - 84, avail = bodyBot - bodyTop;
-    // measure at base sizes, then scale down to fit if needed
-    const measured = page.map(vs => ({
-      yl: wantY ? this._wrap(vs.y || vs.e, sizeY, maxW) : [],
-      el: wantE ? this._wrap(vs.e, sizeE, maxW) : []
-    }));
-    const base = page.reduce((a, _, i) =>
-      a + measured[i].yl.length * sizeY * 1.42 + measured[i].el.length * sizeE * 1.42 + 16, 0);
+    const measured = rows.map(r => ({ r, lines: this._wrap(r.t, r.size, maxW) }));
+    const base = measured.reduce((a, m) => a + m.lines.length * m.r.size * 1.42, 0) + rows.length * 16;
     const f = base > avail ? Math.max(0.55, avail / base) : 1;
-    const sY = Math.max(24, sizeY * f), sE = Math.max(15, sizeE * f);
     let y = bodyTop;
-    page.forEach((vs, i) => {
-      // verse number
-      g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = `800 ${Math.round(sY * 0.5)}px 'Segoe UI', sans-serif`;
-      g.fillText(String(vs.v), pad, y + Math.round((sY - sY * 0.5) / 2));
-      if (wantY) {
-        const lines = this._wrap(vs.y || vs.e, sY, maxW);
-        g.fillStyle = '#ffffff'; g.font = `600 ${sY}px 'Segoe UI', sans-serif`;
-        for (const l of lines) { g.fillText(l, pad + 46, y); y += sY * 1.42; }
+    for (const m of measured) {
+      const size = Math.max(14, m.r.size * f);
+      if (m.r.n != null) {
+        g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = `800 ${Math.round(size * 0.55)}px 'Segoe UI', sans-serif`;
+        g.fillText(String(m.r.n), pad, y + Math.round((size - size * 0.55) / 2));
       }
-      if (wantE) {
-        const lines = this._wrap(vs.e, sE, maxW);
-        g.fillStyle = '#c9cfe8'; g.font = `500 ${sE}px 'Segoe UI', sans-serif`;
-        for (const l of lines) { g.fillText(l, pad + 46, y); y += sE * 1.42; }
-      }
+      const lines = this._wrap(m.r.t, size, maxW);
+      g.fillStyle = m.r.color; g.font = `600 ${size}px 'Segoe UI', sans-serif`;
+      for (const l of lines) { g.fillText(l, pad + 46, y); y += size * 1.42; }
       y += 16;
-    });
+    }
     const info = this.info();
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = "500 22px 'Segoe UI', sans-serif";
     g.fillText(`${info.page} of ${info.of}`, pad, H - 58);

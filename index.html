@@ -30,6 +30,9 @@
   .source-row.on-program { border-color:var(--cyan); }
   .src-actions { display:flex; gap:4px; }
   .src-actions button { padding:4px 8px; font-size:11px; }
+  .src-thumb { width:96px; height:54px; border-radius:6px; border:1px solid var(--rim); background:#101318; flex-shrink:0; }
+  .source-row { flex-wrap:wrap; }
+  #edit-text { width:100%; background:#0d1020; color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:10px; font:500 13px/1.5 'Segoe UI', system-ui, sans-serif; resize:vertical; }
   .swatch { width:34px; height:34px; border-radius:8px; border:1px solid var(--rim); display:inline-block; margin:2px; cursor:pointer; }
   .meter { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; margin-top:4px; }
   .meter > i { display:block; height:100%; width:0; background:var(--cyan); }
@@ -89,6 +92,7 @@
         <span id="hymn-page" class="muted" style="font-size:12px"></span>
         <button id="hymn-next">Verse &#9654;</button>
       </div>
+      <button id="hymn-edit" style="margin-top:6px">Edit this page</button>
       <button id="hymn-pick" style="margin-top:6px">Change hymn</button>
     </div>
     <div class="panel-h" id="bible-panel-h" style="display:none">Bible display</div>
@@ -104,6 +108,7 @@
         <span id="bible-page" class="muted" style="font-size:12px"></span>
         <button id="bible-next">Verse &#9654;</button>
       </div>
+      <button id="bible-edit" style="margin-top:6px">Edit this page</button>
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
     </div>
     <div class="panel-h">Companion phone cameras</div>
@@ -154,7 +159,7 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=8"></script>
+<script type="module" src="src/main.js?v=9"></script>
 <script>
   document.getElementById('companion-new').addEventListener('click', () => {
     setTimeout(() => { document.getElementById('companion-code2').textContent = document.getElementById('companion-code').textContent; }, 400);
@@ -180,6 +185,17 @@
     <div style="display:flex; gap:8px">
       <button id="bible-add">Add to program</button>
       <button id="bible-close">Close</button>
+    </div>
+  </div>
+</div>
+<div id="edit-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Edit this page <span class="muted" style="text-transform:none">fix the words before it goes on air</span></div>
+    <textarea id="edit-text" rows="10"></textarea>
+    <div class="muted" style="font-size:11px">A line with only --- separates the Yoruba block from the English one. Lines starting with a number keep that verse number on the Bible board.</div>
+    <div style="display:flex; gap:8px">
+      <button id="edit-save">Save</button>
+      <button id="edit-cancel">Cancel</button>
     </div>
   </div>
 </div>
