@@ -327,11 +327,13 @@ function applyLogo(show) {
   $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
   log(s.on ? 'church logo on' : 'church logo off');
 }
+$('logo-pick').onclick = () => $('logo-file').click();
 $('logo-file').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
   const r = new FileReader();
   r.onload = () => {
+    $('logo-name').textContent = f.name;
     const s = logoState(); s.data = String(r.result || '');
     try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) {}
     const im = new Image();
@@ -360,6 +362,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('logo-pos').value = s.pos || 'bottom-right';
   $('logo-size').value = String(s.size || 10);
   $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
+  if (s.data) $('logo-name').textContent = 'Logo saved';
   if (s.on && s.data) {
     const im = new Image();
     im.onload = () => { logoMeta.img = im; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size }); };
