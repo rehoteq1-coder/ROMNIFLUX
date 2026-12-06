@@ -3,9 +3,10 @@ import { Compositor } from './engine/compositor.js?v=4';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=7';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=8';
 import { HYMNS } from './hymnbook.js';
-import { BibleBoard } from './engine/bibleboard.js?v=8';
+import { BibleBoard } from './engine/bibleboard.js?v=9';
+import { MessageBoard } from './engine/messageboard.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js';
 
@@ -97,6 +98,31 @@ function fillColorPalette() {
   };
 }
 
+/* Text style (font, size, alignment) shared by the hymn, bible and message
+   boards; each kind keeps its own setting and it survives a reload. */
+function boardStyle(kind) {
+  const d = { font: 'Segoe UI', scale: 100, align: kind === 'message' ? 'center' : 'left' };
+  try { return Object.assign(d, JSON.parse(lsGet('rx_style_' + kind) || '{}')); } catch (e) { return d; }
+}
+function applyStyle(kind, patch) {
+  const st = Object.assign(boardStyle(kind), patch || {});
+  lsSet('rx_style_' + kind, JSON.stringify(st));
+  const map = kind === 'hymn' ? studio.hymnBoards : kind === 'bible' ? studio.bibleBoards : studio.messageBoards;
+  for (const e of map.values()) e.board.style(st);
+  return st;
+}
+function wireStyle(kind, fontId, sizeId, valId, attr, panelId) {
+  const sel = $(fontId), rng = $(sizeId), val = $(valId);
+  const st = boardStyle(kind);
+  sel.value = st.font; rng.value = st.scale; val.textContent = st.scale;
+  const btns = [...document.querySelectorAll('#' + panelId + ' [data-' + attr + 'align]')];
+  const mark = a => btns.forEach(b => b.classList.toggle('sel', b.dataset[attr + 'align'] === a));
+  mark(st.align);
+  btns.forEach(b => b.onclick = () => mark(applyStyle(kind, { align: b.dataset[attr + 'align'] }).align));
+  sel.onchange = () => applyStyle(kind, { font: sel.value });
+  rng.oninput = () => { val.textContent = rng.value; applyStyle(kind, { scale: Number(rng.value) }); };
+}
+
 function renderSources() {
   const st = studio.comp.state();
   $('source-list').innerHTML = st.sources.map(s => `
@@ -120,7 +146,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
-  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); renderSources(); refreshHymnPanel(); }
+  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -447,6 +473,7 @@ function refreshHymnPanel() {
 function addHymnSource(h, lang) {
   const canvas = document.createElement('canvas');
   const board = new HymnBoard(canvas);
+  board.style(boardStyle('hymn'));
   board.set(h, lang || 'both');
   const id = addSourceStream({ label: `Hymn ${h.n}`, type: 'hymn', el: canvas, stream: null });
   studio.hymnBoards.set(id, { board, hymn: h, lang: lang || 'both' });
@@ -497,6 +524,50 @@ document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.onclick = (
 $('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); } };
 $('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); } };
 $('hymn-pick').onclick = () => { if ($('add-hymn').onclick) $('add-hymn').onclick(); };
+
+/* Special message: type an announcement, put it on the board as a source.
+   Editing the text here updates the message live, even while it is on program. */
+studio.messageBoards = new Map();
+let msgActiveId = null;
+let msgPanelOpen = false;
+
+function refreshMessagePanel() {
+  const has = studio.messageBoards.size > 0;
+  $('msg-panel').style.display = (msgPanelOpen || has) ? 'block' : 'none';
+  $('msg-panel-h').style.display = (msgPanelOpen || has) ? 'block' : 'none';
+  if (has) {
+    if (!studio.messageBoards.has(msgActiveId)) msgActiveId = [...studio.messageBoards.keys()][0];
+    const e = studio.messageBoards.get(msgActiveId);
+    if (document.activeElement !== $('msg-text')) $('msg-text').value = e.text;
+    $('msg-add').textContent = 'Update message on board';
+  } else {
+    $('msg-add').textContent = 'Put on board';
+  }
+}
+
+$('add-message').onclick = () => { msgPanelOpen = true; refreshMessagePanel(); $('msg-text').focus(); };
+$('msg-add').onclick = () => {
+  const text = $('msg-text').value;
+  if (!text.trim()) { log('type a message first'); return; }
+  if (!studio.messageBoards.size) {
+    const canvas = document.createElement('canvas');
+    const board = new MessageBoard(canvas);
+    board.style(boardStyle('message'));
+    board.set(text);
+    const id = addSourceStream({ label: 'Message', type: 'message', el: canvas, stream: null });
+    studio.messageBoards.set(id, { board, text });
+    msgActiveId = id;
+    log('message on board');
+  } else {
+    const e = studio.messageBoards.get(msgActiveId);
+    e.text = text; e.board.set(text);
+    log('message updated');
+  }
+  refreshMessagePanel();
+};
+wireStyle('hymn', 'hymn-font', 'hymn-size', 'hymn-size-val', 'h', 'hymn-panel');
+wireStyle('bible', 'bible-font', 'bible-size', 'bible-size-val', 'b', 'bible-panel');
+wireStyle('message', 'msg-font', 'msg-size', 'msg-size-val', 'm', 'msg-panel');
 /* Bible display: bundled KJV (English) + Yoruba Bible as a canvas source.
    Book + chapter (optionally a verse range) lands on the purple board,
    packed into pages that fit the screen. */
@@ -530,6 +601,7 @@ function refreshBiblePanel() {
 function addBibleSource(bi, chap, from, to) {
   const canvas = document.createElement('canvas');
   const board = new BibleBoard(canvas);
+  board.style(boardStyle('bible'));
   const lang = 'both';
   board.setPassage(bibleData.kjv, bibleData.yor, bi, chap, from, to, lang);
   const id = addSourceStream({ label: `${bibleData.kjv[bi].name} ${chap + 1}`, type: 'bible', el: canvas, stream: null });

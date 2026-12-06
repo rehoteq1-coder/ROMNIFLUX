@@ -1,0 +1,637 @@
+/* ROMNIFLUX v3 — Studio wiring. */
+import { Compositor } from './engine/compositor.js?v=4';
+import { AudioDesk } from './engine/audio-desk.js';
+import { Recorder } from './engine/recorder.js?v=2';
+import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=7';
+import { HYMNS } from './hymnbook.js';
+import { BibleBoard } from './engine/bibleboard.js?v=8';
+import { CompanionHub } from './net/companion.js?v=2';
+import { DisplayFeed } from './net/display.js';
+
+/* Served by the studio laptop over the church WiFi (http) = everything local;
+   GitHub Pages (https) = pairing goes through the internet. */
+const LOCAL_MODE = location.protocol === 'http:';
+import { WhipPublisher } from './net/whip.js';
+
+const $ = id => document.getElementById(id);
+const studio = {
+  comp: null, audio: new AudioDesk(), rec: new Recorder(),
+  companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
+  live: null, dests: []
+};
+
+/* Any crash lands in the SYSTEM LOG so a misbehaving button can be named. */
+window.addEventListener('error', e => log('error: ' + e.message));
+window.addEventListener('unhandledrejection', e => log('error: ' + ((e.reason && e.reason.message) || String(e.reason))));
+
+/* localStorage can be blocked in an installed app; never let that kill wiring. */
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+async function boot() {
+  studio.comp = new Compositor($('program-canvas'));
+  studio.comp.start();
+  studio.display = new DisplayFeed(studio.comp);
+  studio.comp.onchange = st => {
+    renderSources();
+    if (studio.display) studio.display.sendState({ program: st.program, preview: st.preview });
+  };
+  $('display-start').onclick = () => {
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html`;
+    window.open(url, 'romniflux_display', 'width=1280,height=720');
+    studio.display.start(12);
+    log('projector feed on');
+  };
+  studio.companions.onStream = (code, stream, label) => {
+    const prev = studio.comp.state().sources.find(s => s.sessionCode === code);
+    if (prev) { studio.audio.detach(prev.id); studio.comp.removeSource(prev.id); }
+    const slot = (studio.slots || []).find(s => s.code === code);
+    const nice = slot ? `Camera ${slot.n}` : label;
+    addSourceStream(studio.companions.toSource(code, stream, nice, studio.companions.getOrient(code)));
+  };
+  studio.companions.onError = s => log('companion: ' + s);
+  studio.companions.onAudio = code => {
+    const src = studio.comp.state().sources.find(s => s.sessionCode === code);
+    if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
+  };
+  studio.companions.onStatus = s => $('companion-status').textContent = s;
+  (async () => {
+    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
+    if (LOCAL_MODE) {
+      try {
+        const j = await (await fetch('/lanips')).json();
+        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html`;   // phones need https for the camera
+      } catch (e) {}
+    }
+    $('companion-url').textContent = url;
+  })();
+  await refreshCameras();
+  fillColorPalette();
+  meterLoop();
+  log('studio ready');
+}
+boot().catch(e => log('startup failed: ' + e.message));
+
+function addSourceStream(src) {
+  const id = studio.nextId++;
+  src.id = id;
+  studio.comp.addSource(src);
+  if (src.stream && src.stream.getAudioTracks && src.stream.getAudioTracks().length) studio.audio.attach(id, src.stream);
+  renderSources();
+  return id;
+}
+
+async function refreshCameras() {
+  const cams = await listCameras();
+  $('camera-select').innerHTML = cams.map(c => `<option value="${c.deviceId}">${c.label}</option>`).join('');
+}
+
+function fillColorPalette() {
+  const pal = ['#000000', '#ffffff', '#1e1b4b', '#4c1d95', '#0f766e', '#b91c1c'];
+  $('color-palette').innerHTML = pal.map(c =>
+    `<button class="swatch" style="background:${c}" data-color="${c}" title="Colour mat ${c}"></button>`).join('');
+  $('color-palette').onclick = e => {
+    const b = e.target.closest('.swatch'); if (!b) return;
+    addSourceStream(addColor(`Mat ${b.dataset.color}`, b.dataset.color));
+  };
+}
+
+function renderSources() {
+  const st = studio.comp.state();
+  $('source-list').innerHTML = st.sources.map(s => `
+    <div class="source-row ${s.id === st.program ? 'on-program' : ''}" data-id="${s.id}">
+      <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
+      <span class="src-label">${s.label}</span>
+      <span class="src-actions">
+        <button data-act="pgm" data-id="${s.id}">PGM</button>
+        <button data-act="prv" data-id="${s.id}">PRV</button>
+        ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
+        <button data-act="del" data-id="${s.id}">✕</button>
+      </span>
+      <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
+      <span class="meter" data-meter="${s.id}"><i></i></span>
+    </div>`).join('') || '<div class="muted">No sources yet. Add a camera, colour mat or file.</div>';
+}
+
+$('source-list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = Number(b.dataset.id);
+  if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
+  if (b.dataset.act === 'prv') studio.comp.setPreview(id);
+  if (b.dataset.act === 'rot') studio.comp.rotate(id);
+  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); renderSources(); refreshHymnPanel(); }
+});
+
+$('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
+$('add-screen').onclick = async () => { try { addSourceStream(await addDesktop()); } catch (e) { log('screen share failed: ' + e.message); } };
+$('add-file').onchange = async e => { const f = e.target.files[0]; if (f) { try { addSourceStream(await addFile(f.name, f)); } catch (err) { log('media failed: ' + err.message); } } };
+
+/* Transitions */
+document.querySelectorAll('[data-transition]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-transition]').forEach(x => x.classList.remove('sel'));
+  b.classList.add('sel');
+  studio.comp.setTransitionMode(b.dataset.transition, Number($('trans-dur').value));
+});
+$('trans-dur').oninput = e => studio.comp.setTransitionMode(document.querySelector('[data-transition].sel')?.dataset.transition || 'cut', Number(e.target.value));
+$('take-btn').onclick = () => studio.comp.take();
+$('tbar').oninput = e => studio.comp.setTbar(1 - Number(e.target.value) / 1000);
+
+/* Audio desk UI */
+function meterLoop() {
+  setInterval(() => {
+    const st = studio.comp.state();
+    st.sources.forEach(s => {
+      const lv = studio.audio.level(s.id);
+      const bar = document.querySelector(`[data-meter="${s.id}"]`);
+      if (bar && lv != null) bar.style.width = `${Math.round(lv * 100)}%`;
+    });
+  }, 150);
+}
+$('source-list').addEventListener('input', e => {
+  const row = e.target.closest('.source-row'); if (!row || e.target.dataset.gain == null) return;
+  studio.audio.setGain(Number(row.dataset.id), Number(e.target.value) / 100);
+});
+
+/* Companion slots: one code (and one QR) per phone camera, up to 4 */
+const SLOT_KEY = 'romniflux.slots';
+studio.slots = [];
+const $slots = $('companion-slots');
+function slotUrl(code) { return `${$('companion-url').textContent}?code=${code}`; }
+function addSlotRow(n, code) {
+  const row = document.createElement('div');
+  row.style.cssText = 'border:1px solid #1e293b; border-radius:8px; padding:8px; margin-top:8px;';
+  row.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:12px; color:#7dd3fc; font-weight:700;">CAMERA ${n}</span>
+      <button data-slotbtn="${n}" style="font-size:11px; padding:4px 8px;">New code</button>
+    </div>
+    <div style="margin-top:4px;"><span class="code-big" data-slotcode="${n}">— — — — — —</span></div>
+    <canvas data-slotqr="${n}" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
+    <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" data-sloturl="${n}"></div>`;
+  $slots.appendChild(row);
+  const s = { n, code: null, row };
+  studio.slots.push(s);
+  row.querySelector(`[data-slotbtn="${n}"]`).onclick = () => genSlotCode(s);
+  if (code) showSlotCode(s, code);
+  return s;
+}
+async function showSlotCode(s, code) {
+  s.code = code;
+  s.row.querySelector(`[data-slotcode="${s.n}"]`).textContent = code.split('').join(' ');
+  const qr = s.row.querySelector(`[data-slotqr="${s.n}"]`);
+  qr.style.display = 'inline-block';
+  drawQr(qr, slotUrl(code));
+  s.row.querySelector(`[data-sloturl="${s.n}"]`).textContent = slotUrl(code);
+  try { lsSet(SLOT_KEY, JSON.stringify(studio.slots.filter(x => x.code).map(x => ({ n: x.n, code: x.code })))); } catch (e) {}
+}
+async function genSlotCode(s) {
+  try {
+    const code = studio.companions.newCode();
+    await studio.companions.openSession(code);
+    await showSlotCode(s, code);
+    log(`camera slot ${s.n} ready on code ${code}`);
+  } catch (e) {
+    log('companion pairing failed: ' + e.message);
+    $('companion-status').textContent = 'pairing failed: ' + e.message;
+  }
+}
+$('companion-addslot').onclick = () => {
+  if (studio.slots.length >= 4) { log('up to 4 camera slots'); return; }
+  addSlotRow(studio.slots.length + 1, null);
+};
+/* restore saved slots so a refresh keeps the codes the phones already joined */
+try {
+  const saved = JSON.parse(lsGet(SLOT_KEY) || '[]');
+  saved.slice(0, 4).forEach(sv => {
+    const s = addSlotRow(sv.n, null);
+    studio.companions.openSession(sv.code).then(() => showSlotCode(s, sv.code)).catch(() => {});
+  });
+} catch (e) {}
+
+function drawQr(canvas, text) {
+  canvas.style.display = 'inline-block';
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), cell = Math.max(1, Math.floor(canvas.width / n));
+  const off = Math.floor((canvas.width - cell * n) / 2);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
+}
+
+/* Recorder */
+$('rec-btn').onclick = async () => {
+  if (!studio.rec.active) {
+    studio.comp.onframe = () => studio.rec.tick();
+    const ok = studio.rec.start(studio.comp.canvas, studio.audio.outputStream(), 30, () => studio.comp.frames,
+      msg => log(msg));
+    if (!ok) { log(`recording could not start — ${studio.rec.stats ? studio.rec.stats.error : 'unknown reason'}`); return; }
+    $('rec-btn').textContent = 'STOP REC'; $('rec-btn').classList.add('rec-on');
+    log(`recording started (${studio.rec.mime}, capture ${studio.rec.manual ? 'manual' : 'auto'})`);
+  } else {
+    const blob = await studio.rec.stop();
+    if (blob && blob.size) {
+      studio.rec.download(blob);
+      log(`recording saved (${(blob.size / 1048576).toFixed(1)} MB)`);
+    } else {
+      log(`recording came back EMPTY — ${blob ? blob.diag : 'recorder was not active'}`);
+    }
+    $('rec-btn').textContent = 'REC'; $('rec-btn').classList.remove('rec-on');
+  }
+};
+
+function log(msg) { const el = $('log'); el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent; }
+
+/* Title & on-air text */
+const OT_KEY = 'romniflux.ot';
+function otState() {
+  return { title: $('ot-title').value, sub: $('ot-sub').value, mode: $('ot-mode').value, live: $('ot-live').checked };
+}
+function otApply() {
+  const s = otState(); const has = s.title.trim() || s.sub.trim() || s.live;
+  studio.comp.setText(has ? s : null);
+  lsSet(OT_KEY, JSON.stringify(s));
+}
+function otLoad() {
+  try {
+    const s = JSON.parse(lsGet(OT_KEY) || 'null');
+    if (s) {
+      $('ot-title').value = s.title || ''; $('ot-sub').value = s.sub || '';
+      if (s.mode) $('ot-mode').value = s.mode; $('ot-live').checked = !!s.live;
+    }
+  } catch (e) {}
+}
+otLoad();
+['ot-title', 'ot-sub'].forEach(id => { $(id).oninput = otApply; });
+$('ot-mode').onchange = otApply; $('ot-live').onchange = otApply;
+$('ot-toggle').onclick = () => {
+  const show = $('ot-toggle').textContent.startsWith('Show');
+  if (show) { otApply(); $('ot-toggle').textContent = 'Hide from air'; log('on-air text shown'); }
+  else { studio.comp.setText(null); $('ot-toggle').textContent = 'Show on air'; log('on-air text hidden'); }
+};
+
+/* Broadcast: destinations + GO LIVE over the laptop relay */
+const DEST_KEY = 'romniflux.destinations', RELAY_KEY = 'romniflux.relayUrl';
+function renderDests() {
+  $('dest-list').innerHTML = studio.dests.map(d => `
+    <div class="source-row" data-id="${d.id}">
+      <span class="src-label">${d.name}</span>
+      <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
+    </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
+}
+/* Info ticker: live scrolling announcements on the program output */
+const TICKER_KEY = 'romniflux.ticker';
+function tickerState() {
+  let s = { text: '', speed: 110, on: false };
+  try { s = { ...s, ...(JSON.parse(lsGet(TICKER_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function applyTicker(show) {
+  const s = tickerState();
+  if (show !== undefined) s.on = show;
+  s.text = $('ticker-text').value;
+  s.speed = Number($('ticker-speed').value);
+  try { lsSet(TICKER_KEY, JSON.stringify(s)); } catch (e) {}
+  studio.comp.setTicker(s.on ? s : null);
+  $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
+  log(s.on ? `info ticker on (${s.text.split('\n').filter(x => x.trim()).length} items)` : 'info ticker off');
+}
+$('ticker-text').addEventListener('input', () => { if (tickerState().on) applyTicker(true); });
+$('ticker-speed').addEventListener('change', () => { if (tickerState().on) applyTicker(true); });
+$('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
+
+/* Church logo: uploaded once, sits on the program output in a chosen corner.
+   Stored locally in the browser, so it survives reloads and works offline. */
+const LOGO_KEY = 'romniflux.logo';
+const logoMeta = { img: null };
+function logoState() {
+  let s = { data: '', pos: 'bottom-right', size: 10, on: false };
+  try { s = { ...s, ...(JSON.parse(lsGet(LOGO_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function applyLogo(show) {
+  const s = logoState();
+  if (show !== undefined) s.on = show;
+  s.pos = $('logo-pos').value;
+  s.size = Number($('logo-size').value);
+  try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (e) {}
+  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size } : null);
+  if (s.on && !logoMeta.img && s.data) {
+    const im = new Image();
+    im.onload = () => { logoMeta.img = im; paint(); };
+    im.onerror = () => log('logo file could not be read');
+    im.src = s.data;
+  } else paint();
+  $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
+  log(s.on ? 'church logo on' : 'church logo off');
+}
+$('logo-pick').onclick = () => $('logo-file').click();
+$('logo-file').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    $('logo-name').textContent = f.name;
+    const s = logoState(); s.data = String(r.result || '');
+    try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) {}
+    const im = new Image();
+    im.onload = () => {
+      logoMeta.img = im;
+      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size });
+      log('church logo loaded (' + Math.round(f.size / 1024) + ' KB)');
+    };
+    im.onerror = () => log('that file is not a readable image');
+    im.src = s.data;
+  };
+  r.readAsDataURL(f);
+});
+$('logo-pos').addEventListener('change', () => { if (logoState().on) applyLogo(true); });
+$('logo-size').addEventListener('input', () => { if (logoState().on) applyLogo(true); });
+$('logo-toggle').onclick = () => applyLogo(!logoState().on);
+{
+  const s = tickerState();
+  $('ticker-text').value = s.text || '';
+  $('ticker-speed').value = String(s.speed || 110);
+  $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
+  if (s.on) studio.comp.setTicker(s);
+}
+{
+  const s = logoState();
+  $('logo-pos').value = s.pos || 'bottom-right';
+  $('logo-size').value = String(s.size || 10);
+  $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
+  if (s.data) $('logo-name').textContent = 'Logo saved';
+  if (s.on && s.data) {
+    const im = new Image();
+    im.onload = () => { logoMeta.img = im; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size }); };
+    im.src = s.data;
+  }
+}
+
+function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }
+$('dest-add').onclick = () => {
+  const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
+  if (!url) { log('destination needs an rtmp URL'); return; }
+  studio.dests.push({ id: Date.now(), name: name || 'Destination', url });
+  saveDests();
+  $('dest-name').value = ''; $('dest-url').value = '';
+  log('destination added: ' + (name || 'Destination'));
+};
+$('dest-list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.act !== 'del-dest') return;
+  studio.dests = studio.dests.filter(d => String(d.id) !== b.dataset.id);
+  saveDests();
+});
+$('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
+$('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
+$('relay-pack').onclick = () => {
+  const txt = studio.dests.map(d => `${d.name}|${d.url}`).join('\n') + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+  a.download = 'destinations.txt';
+  a.click();
+  lsSet('romniflux.listSavedAt', String(Date.now()));
+  log('relay list downloaded — save it over destinations.txt in the relay folder');
+};
+function setLiveState(s) {
+  const el = $('live-state'), btn = $('go-live');
+  el.textContent = s.toUpperCase();
+  el.style.borderColor = s === 'live' ? 'var(--live)' : 'var(--rim)';
+  el.style.color = s === 'live' ? 'var(--live)' : 'var(--t3)';
+  btn.textContent = s === 'live' ? 'END STREAM' : 'GO LIVE';
+  btn.classList.toggle('rec-on', s === 'live');
+}
+$('go-live').onclick = async () => {
+  if (!studio.live) { log('broadcast panel is down, reload the studio'); return; }
+  if (studio.live.active) { studio.live.stop(); log('stream ended'); return; }
+  if (!studio.dests.length) log('tip: add a destination first, or GO LIVE to test the relay only');
+  if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
+  try {
+    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim() });
+    log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
+  } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
+};
+try {
+  studio.dests = (() => { try { return JSON.parse(lsGet(DEST_KEY)) || []; } catch (e) { return []; } })();
+  renderDests();
+  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
+} catch (e) {
+  log('broadcast panel failed: ' + e.message);
+  studio.live = { active: false, start: async () => { throw new Error('broadcast panel failed to load'); }, stop() {} };
+}
+
+/* Installable desktop app (PWA) */
+if (!LOCAL_MODE) if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+/* Hymn display: the CCC hymn book (Yoruba + English) as a canvas source.
+   Search by number or words, pick a hymn, it lands as a source you can TAKE. */
+studio.hymnBoards = new Map();   // source id -> { board, hymn, lang }
+let hymnActiveId = null;
+
+function refreshHymnPanel() {
+  const has = studio.hymnBoards.size > 0;
+  $('hymn-panel').style.display = has ? 'block' : 'none';
+  $('hymn-panel-h').style.display = has ? 'block' : 'none';
+  if (!has) return;
+  if (!studio.hymnBoards.has(hymnActiveId)) hymnActiveId = [...studio.hymnBoards.keys()][0];
+  const e = studio.hymnBoards.get(hymnActiveId);
+  const info = e.board.info();
+  const langName = e.lang === 'yo' ? 'Yoruba' : e.lang === 'en' ? 'English' : 'Yoruba + English';
+  $('hymn-now').textContent = `Hymn ${info.n} · ${langName}`;
+  $('hymn-page').textContent = `${info.page} / ${info.of}`;
+  document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.classList.toggle('sel', b.dataset.hlang === e.lang));
+}
+
+function addHymnSource(h, lang) {
+  const canvas = document.createElement('canvas');
+  const board = new HymnBoard(canvas);
+  board.set(h, lang || 'both');
+  const id = addSourceStream({ label: `Hymn ${h.n}`, type: 'hymn', el: canvas, stream: null });
+  studio.hymnBoards.set(id, { board, hymn: h, lang: lang || 'both' });
+  hymnActiveId = id;
+  refreshHymnPanel();
+  return id;
+}
+
+function renderHymnResults(q) {
+  const hits = searchHymns(q);
+  const box = $('hymn-results');
+  if (!hits.length) {
+    const num = (q || '').trim();
+    const why = num && /^\d+b?$/.test(num) && isReserved(num.replace('b',''))
+      ? `Hymn ${num} is reserved in the printed book, so it has no words here.`
+      : 'Nothing matches that search.';
+    box.innerHTML = `<div class="muted" style="padding:10px">${why}</div>`;
+    return;
+  }
+  box.innerHTML = hits.map(({ h }) => `
+    <div class="hymn-row" data-n="${h.n}">
+      <span class="hn">Hymn ${h.n}</span>
+      <span class="muted">${h.se || ''}</span>
+      <div class="hymn-first">${hymnTitle(h)}</div>
+    </div>`).join('');
+}
+
+$('add-hymn').onclick = () => {
+  $('hymn-overlay').classList.add('open');
+  renderHymnResults($('hymn-search').value || '');
+  $('hymn-search').focus();
+};
+$('hymn-search').oninput = e => renderHymnResults(e.target.value);
+$('hymn-results').onclick = e => {
+  const row = e.target.closest('.hymn-row'); if (!row) return;
+  const h = HYMNS.find(x => String(x.n) === row.dataset.n); if (!h) return;
+  addHymnSource(h, 'both');
+  $('hymn-overlay').classList.remove('open');
+  log(`hymn ${h.n} added`);
+};
+$('hymn-close').onclick = () => $('hymn-overlay').classList.remove('open');
+$('hymn-overlay').onclick = e => { if (e.target.id === 'hymn-overlay') $('hymn-overlay').classList.remove('open'); };
+
+document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.onclick = () => {
+  const e = studio.hymnBoards.get(hymnActiveId); if (!e) return;
+  e.lang = b.dataset.hlang; e.board.setLang(e.lang); refreshHymnPanel();
+});
+$('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); } };
+$('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); } };
+$('hymn-pick').onclick = () => { if ($('add-hymn').onclick) $('add-hymn').onclick(); };
+/* Bible display: bundled KJV (English) + Yoruba Bible as a canvas source.
+   Book + chapter (optionally a verse range) lands on the purple board,
+   packed into pages that fit the screen. */
+studio.bibleBoards = new Map();
+let bibleActiveId = null;
+const bibleData = { kjv: null, yor: null, loading: null };
+
+function loadBibles() {
+  if (bibleData.loading) return bibleData.loading;
+  bibleData.loading = Promise.all([
+    fetch('./src/bible/kjv.json').then(r => r.json()),
+    fetch('./src/bible/yor.json').then(r => r.json())
+  ]).then(([kjv, yor]) => { bibleData.kjv = kjv; bibleData.yor = yor; })
+    .catch(e => { bibleData.loading = null; throw e; });
+  return bibleData.loading;
+}
+
+function refreshBiblePanel() {
+  const has = studio.bibleBoards.size > 0;
+  $('bible-panel').style.display = has ? 'block' : 'none';
+  $('bible-panel-h').style.display = has ? 'block' : 'none';
+  if (!studio.bibleBoards.has(bibleActiveId)) bibleActiveId = [...studio.bibleBoards.keys()][0];
+  const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;
+  const langName = e.lang === 'en' ? 'English' : e.lang === 'yo' ? 'Yoruba' : 'Yoruba + English';
+  $('bible-now').textContent = `${e.ref} · ${langName}`;
+  const info = e.board.info();
+  $('bible-page').textContent = `${info.page} / ${info.of}`;
+  document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.classList.toggle('sel', b.dataset.blang === e.lang));
+}
+
+function addBibleSource(bi, chap, from, to) {
+  const canvas = document.createElement('canvas');
+  const board = new BibleBoard(canvas);
+  const lang = 'both';
+  board.setPassage(bibleData.kjv, bibleData.yor, bi, chap, from, to, lang);
+  const id = addSourceStream({ label: `${bibleData.kjv[bi].name} ${chap + 1}`, type: 'bible', el: canvas, stream: null });
+  studio.bibleBoards.set(id, { board, bi, chap, from, to, lang, ref: board.ref });
+  bibleActiveId = id;
+  refreshBiblePanel();
+}
+
+function fillBookSelects() {
+  const bsel = $('bible-book'); bsel.innerHTML = '';
+  const mk = (label, from, to) => {
+    const og = document.createElement('optgroup'); og.label = label;
+    for (let i = from; i <= to; i++) {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = `${bibleData.kjv[i].name} · ${bibleData.yor[i].name}`;
+      og.appendChild(o);
+    }
+    bsel.appendChild(og);
+  };
+  mk('Old Testament', 0, 38); mk('New Testament', 39, 65);
+  const fillChaps = () => {
+    const bi = Number(bsel.value); const cs = $('bible-chap'); cs.innerHTML = '';
+    for (let c = 0; c < bibleData.kjv[bi].chapters.length; c++) {
+      const o = document.createElement('option'); o.value = c; o.textContent = c + 1; cs.appendChild(o);
+    }
+  };
+  bsel.onchange = fillChaps; fillChaps();
+}
+
+$('add-bible').onclick = async () => {
+  $('bible-overlay').classList.add('open');
+  $('bible-add').disabled = true;
+  $('bible-status').textContent = 'Loading the Bible files (first time only, about 10 MB)…';
+  try {
+    await loadBibles();
+    if (!$('bible-book').options.length) fillBookSelects();
+    $('bible-status').textContent = '';
+    $('bible-add').disabled = false;
+  } catch (e) {
+    $('bible-status').textContent = 'Could not load the Bible files. Check your internet once, then try again.';
+  }
+};
+$('bible-add').onclick = () => {
+  const bi = Number($('bible-book').value), chap = Number($('bible-chap').value);
+  const total = bibleData.kjv[bi].chapters[chap].length;
+  const m = ($('bible-verses').value || '').trim().match(/^(\d+)\s*(?:[-\u2013]\s*(\d+))?$/);
+  let from, to;
+  if (m) { from = Number(m[1]); to = m[2] ? Number(m[2]) : from; }
+  if (from > total) { from = to = null; }
+  addBibleSource(bi, chap, from, to);
+  $('bible-overlay').classList.remove('open');
+  log(`bible ${bibleData.kjv[bi].name} ${chap + 1} added`);
+};
+$('bible-close').onclick = () => $('bible-overlay').classList.remove('open');
+$('bible-overlay').onclick = e => { if (e.target.id === 'bible-overlay') $('bible-overlay').classList.remove('open'); };
+document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.onclick = () => {
+  const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;
+  e.lang = b.dataset.blang;
+  e.board.setPassage(bibleData.kjv, bibleData.yor, e.bi, e.chap, e.from, e.to, e.lang);
+  refreshBiblePanel();
+});
+$('bible-prev').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(-1); refreshBiblePanel(); } };
+$('bible-next').onclick = () => { const e = studio.bibleBoards.get(bibleActiveId); if (e) { e.board.step(1); refreshBiblePanel(); } };
+$('bible-pick').onclick = () => { if ($('add-bible').onclick) $('add-bible').onclick(); };
+/* Edit-before-air: touch up the words on the current page of a hymn or Bible
+   board before it goes to the main screen. */
+let editTarget = null;
+function openEditor(kind) {
+  const map = kind === 'hymn' ? studio.hymnBoards : studio.bibleBoards;
+  const id = kind === 'hymn' ? hymnActiveId : bibleActiveId;
+  const e = map.get(id); if (!e) return;
+  editTarget = { kind, id };
+  $('edit-text').value = e.board.pageText(e.board.pageIdx);
+  $('edit-overlay').classList.add('open');
+  $('edit-text').focus();
+}
+$('hymn-edit').onclick = () => openEditor('hymn');
+$('bible-edit').onclick = () => openEditor('bible');
+$('edit-save').onclick = () => {
+  if (editTarget) {
+    const map = editTarget.kind === 'hymn' ? studio.hymnBoards : studio.bibleBoards;
+    const e = map.get(editTarget.id);
+    if (e) e.board.editPage(e.board.pageIdx, $('edit-text').value);
+  }
+  $('edit-overlay').classList.remove('open');
+  log('page text edited');
+};
+$('edit-cancel').onclick = () => $('edit-overlay').classList.remove('open');
+$('edit-overlay').onclick = e => { if (e.target.id === 'edit-overlay') $('edit-overlay').classList.remove('open'); };
+
+/* Source previews: a small live picture of every source in the list. */
+setInterval(() => {
+  document.querySelectorAll('#source-list canvas[data-thumb]').forEach(c => {
+    const g = c.getContext('2d');
+    g.fillStyle = '#101318'; g.fillRect(0, 0, c.width, c.height);
+    const entry = studio.comp.sources.get(Number(c.dataset.thumb));
+    const el = entry && entry.el;
+    if (!el) return;
+    try {
+      if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth)) return;
+      g.drawImage(el, 0, 0, c.width, c.height);
+    } catch (e) {}
+  });
+}, 700);
+

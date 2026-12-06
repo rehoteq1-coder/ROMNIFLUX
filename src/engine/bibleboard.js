@@ -22,8 +22,11 @@ export class BibleBoard {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.ref = null; this.label = ''; this.pages = []; this.pageIdx = 0;
+    this.st = { font: 'Segoe UI', scale: 100, align: 'left' };
     this._paint();
   }
+  style(o) { this.st = Object.assign(this.st, o || {}); if (this._verses) this.pages = this._pack(this._verses, this.lang); this._paint(); }
+  fontCss(size, weight) { return `${weight || 600} ${size}px '${this.st.font}', sans-serif`; }
   /* kjv, yor: parsed bible data arrays; bi: book index; lang: 'yo'|'en'|'both' */
   setPassage(kjv, yor, bi, chap, from, to, lang) {
     const total = (kjv[bi].chapters[chap] || []).length;
@@ -71,7 +74,7 @@ export class BibleBoard {
   }
 
   _wrap(text, size, maxW) {
-    this.g.font = `600 ${size}px 'Segoe UI', system-ui, sans-serif`;
+    this.g.font = this.fontCss(size);
     const out = [];
     for (let l of String(text).split('\n')) {
       l = l.trim(); if (!l) continue;
@@ -89,7 +92,7 @@ export class BibleBoard {
     const W = this.canvas.width, H = this.canvas.height, pad = 70;
     const maxW = W - pad * 2 - 46, avail = H - 150 - 84;
     const wantY = lang !== 'en', wantE = lang !== 'yo';
-    const sY = wantY ? sizeY : 0, sE = wantE ? sizeE : 0;
+    const sc = (this.st.scale || 100) / 100, sY = wantY ? Math.round(sizeY * sc) : 0, sE = wantE ? Math.round(sizeE * sc) : 0;
     const cost = vs => {
       let c = 12;
       if (wantY) c += this._wrap(vs.y || vs.e, sY, maxW).length * sY * 1.42;
@@ -113,18 +116,18 @@ export class BibleBoard {
     g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
     g.textBaseline = 'top'; g.textAlign = 'left';
     if (!this.ref) {
-      g.fillStyle = '#9ba3bc'; g.font = "600 42px 'Segoe UI', sans-serif";
+      g.fillStyle = '#9ba3bc'; g.font = this.fontCss(42);
       g.textAlign = 'center'; g.fillText('Bible display', W / 2, H / 2 - 30);
-      g.font = "400 24px 'Segoe UI', sans-serif";
+      g.font = this.fontCss(24, 400);
       g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left';
       return;
     }
     const pad = 70;
-    g.fillStyle = '#00d4ff'; g.font = "800 50px 'Segoe UI', sans-serif";
+    g.fillStyle = '#00d4ff'; g.font = this.fontCss(50, 800);
     g.fillText(this.ref, pad, 48);
     if (this.label) {
-      g.fillStyle = '#9ba3bc'; g.font = "500 20px 'Segoe UI', sans-serif";
+      g.fillStyle = '#9ba3bc'; g.font = this.fontCss(20, 500);
       g.textAlign = 'right'; g.fillText(this.label, W - pad, 60); g.textAlign = 'left';
     }
     g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
@@ -132,13 +135,15 @@ export class BibleBoard {
     const wantY = this.lang !== 'en', wantE = this.lang !== 'yo';
     const ov = (this.overrides || {})[this.pageIdx];
     const rows = [];
+    const sc = (this.st.scale || 100) / 100;
+    const sYr = Math.round(sizeY * sc), sEr = Math.round(sizeE * sc);
     if (ov) {
-      if (ov.y) for (const r of ov.y) rows.push({ n: r.v, t: r.t, size: sizeY, color: '#ffffff' });
-      if (ov.e) for (const r of ov.e) rows.push({ n: r.v, t: r.t, size: sizeE, color: '#c9cfe8' });
+      if (ov.y) for (const r of ov.y) rows.push({ n: r.v, t: r.t, size: sYr, color: '#ffffff' });
+      if (ov.e) for (const r of ov.e) rows.push({ n: r.v, t: r.t, size: sEr, color: '#c9cfe8' });
     } else {
       for (const vs of page) {
-        if (wantY) rows.push({ n: vs.v, t: vs.y || vs.e, size: sizeY, color: '#ffffff' });
-        if (wantE) rows.push({ n: vs.v, t: vs.e, size: sizeE, color: '#c9cfe8' });
+        if (wantY) rows.push({ n: vs.v, t: vs.y || vs.e, size: sYr, color: '#ffffff' });
+        if (wantE) rows.push({ n: vs.v, t: vs.e, size: sEr, color: '#c9cfe8' });
       }
     }
     const maxW = W - pad * 2 - 46, bodyTop = 150, bodyBot = H - 84, avail = bodyBot - bodyTop;
@@ -149,18 +154,22 @@ export class BibleBoard {
     for (const m of measured) {
       const size = Math.max(14, m.r.size * f);
       if (m.r.n != null) {
-        g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = `800 ${Math.round(size * 0.55)}px 'Segoe UI', sans-serif`;
+        g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = this.fontCss(Math.round(size * 0.55), 800);
         g.fillText(String(m.r.n), pad, y + Math.round((size - size * 0.55) / 2));
       }
       const lines = this._wrap(m.r.t, size, maxW);
-      g.fillStyle = m.r.color; g.font = `600 ${size}px 'Segoe UI', sans-serif`;
-      for (const l of lines) { g.fillText(l, pad + 46, y); y += size * 1.42; }
+      g.fillStyle = m.r.color; g.font = this.fontCss(size);
+      const al = this.st.align || 'left';
+      g.textAlign = al;
+      const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad + 46);
+      for (const l of lines) { g.fillText(l, bx, y); y += size * 1.42; }
+      g.textAlign = 'left';
       y += 16;
     }
     const info = this.info();
-    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = "500 22px 'Segoe UI', sans-serif";
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = this.fontCss(22, 500);
     g.fillText(`${info.page} of ${info.of}`, pad, H - 58);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = "700 18px 'Segoe UI', sans-serif";
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
   }
 }

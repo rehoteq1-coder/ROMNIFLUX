@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROMNIFLUX Companion — phone camera</title>
+<style>
+  :root { --bg:#05060a; --surface:#0c1020; --rim:#1e2a3d; --cyan:#00d4ff; --t1:#e8ecf4; --muted:#9ba3bc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; place-items:center; min-height:100vh; }
+  .card { background:var(--surface); border:1px solid var(--rim); border-radius:16px; padding:20px; width:min(96vw,480px); }
+  h1 { color:var(--cyan); font-size:16px; letter-spacing:2px; margin:0 0 4px; text-align:center; }
+  .sub { color:var(--muted); font-size:12px; text-align:center; margin:0 0 14px; }
+  .row { display:flex; gap:8px; }
+  input#code { flex:1; min-width:0; padding:12px; font-size:20px; letter-spacing:6px; text-align:center; text-transform:uppercase; background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:10px; }
+  button { background:var(--cyan); color:#001018; font-weight:800; border:0; border-radius:10px; padding:12px 14px; font-size:14px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  video { width:100%; border-radius:10px; margin-top:12px; background:#000; display:block; }
+  .controls { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .panel { background:var(--bg); border:1px solid var(--rim); border-radius:10px; padding:10px 12px; margin-top:10px; }
+  .panel label { font-size:11px; color:var(--muted); display:block; margin-bottom:6px; letter-spacing:1px; }
+  .panel input[type=range] { width:100%; }
+  select { background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px; width:100%; font-size:13px; }
+  #status { color:var(--muted); font-size:13px; margin-top:10px; min-height:18px; }
+  #status.ok { color:#3ddc84; } #status.bad { color:#ff6b6b; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>ROMNIFLUX COMPANION</h1>
+  <p class="sub">Turn this phone into a studio camera. Join with the code (or scan the QR) from the studio screen.</p>
+  <div class="row">
+    <input id="code" maxlength="6" placeholder="CODE" inputmode="latin"/>
+    <button id="go">START</button>
+  </div>
+  <video id="preview" autoplay muted playsinline></video>
+  <div class="controls" id="controls" style="display:none">
+    <button id="flip">FLIP CAMERA</button>
+    <button id="mute">MUTE MIC</button>
+  </div>
+  <div class="panel" id="audiopanel" style="display:none">
+    <label>MIC LEVEL</label>
+    <input type="range" id="micgain" min="0" max="200" value="100"/>
+  </div>
+  <div class="panel" id="qualpanel" style="display:none">
+    <label>QUALITY</label>
+    <select id="quality">
+      <option value="1080">1080p — best picture, strongest Wi-Fi</option>
+      <option value="720" selected>720p — balanced</option>
+      <option value="480">480p — weak Wi-Fi</option>
+    </select>
+  </div>
+  <div id="status"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const FB_CONFIG = {
+  apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU',
+  authDomain: 'romniflux.firebaseapp.com',
+  databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'romniflux',
+  storageBucket: 'romniflux.firebasestorage.app'
+};
+/* Same WiFi as the studio = the page is served by the studio laptop (http),
+   and everything including pairing stays on the church LAN. */
+const LOCAL = location.protocol === 'http:';
+const ICE = { iceServers: LOCAL ? [] : [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+let db = null, pc = null, videoTrack = null, audioTrack = null;
+let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
+let oid = null, answerCb = null, iceCb = null, base = null;
+
+function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
+
+function constraints() {
+  const h = Number($('quality').value);
+  return { video: { facingMode: facing, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: true };
+}
+
+['click','touchstart'].forEach(ev => document.addEventListener(ev, () => {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+}));
+
+/* Open the camera only when we do not already hold a live one: Android refuses
+   (or silently repeats) a second request while the first still runs. */
+async function ensureMedia() {
+  if (videoTrack && videoTrack.readyState === 'live') return;
+  const stream = await navigator.mediaDevices.getUserMedia(constraints());
+  videoTrack = stream.getVideoTracks()[0];
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    micGainNode = audioCtx.createGain(); micGainNode.gain.value = muted ? 0 : Number($('micgain').value) / 100;
+    const dest = audioCtx.createMediaStreamDestination();
+    src.connect(micGainNode); micGainNode.connect(dest);
+    audioTrack = dest.stream.getAudioTracks()[0];
+  }
+  $('preview').srcObject = new MediaStream([videoTrack]);
+  const st = videoTrack.getSettings();
+  status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
+}
+
+function publishOrient() {
+  if (!code) return;
+  const t = (screen.orientation && screen.orientation.type) || 'unknown';
+  if (LOCAL) { fetch(`/signal/${code}/orient`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orient: t }) }).catch(() => {}); return; }
+  if (!db) return;
+  db.ref(`omniflux/sessions/${code}/companion_orient`).set(t).catch(() => {});
+}
+
+async function start() {
+  code = $('code').value.trim().toUpperCase();
+  if (code.length !== 6) { status('Enter the 6-character code.', 'bad'); return; }
+  $('go').disabled = true;
+  if (LOCAL && !window.isSecureContext) {
+    status('Phones need https: install the CA file (http://' + location.hostname + ':8080/ca.crt) in Settings, then open the https link from the QR.', 'bad');
+    $('go').disabled = false;
+    return;
+  }
+  try { await ensureMedia(); }
+  catch (e) { status('Camera permission needed (' + e.name + ').', 'bad'); $('go').disabled = false; return; }
+  $('controls').style.display = 'grid';
+  $('audiopanel').style.display = 'block';
+  $('qualpanel').style.display = 'block';
+  if (LOCAL) { db = null; }
+  else {
+    await loadFirebase();
+    if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+    db = firebase.database();
+  }
+  await pair();
+}
+
+function loadFirebase() {
+  return Promise.all([
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js'
+  ].map(u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); })));
+}
+
+/* One pairing attempt: fresh ids, old answer wiped, so a stale reply from an
+   earlier attempt can never be applied to the new connection. */
+async function pair() { if (LOCAL) return pairLocal(); return pairFirebase(); }
+
+async function pairFirebase() {
+  base = db.ref(`omniflux/sessions/${code}`);
+  oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (answerCb) base.child('studio_answer').off('value', answerCb);
+  if (iceCb) base.child('studio_ice').off('child_added', iceCb);
+  await Promise.all([
+    base.child('studio_answer').remove(),
+    base.child('studio_ice').remove(),
+    base.child('companion_ice').remove()
+  ]).catch(() => {});
+  if (pc) { try { pc.close(); } catch (e) {} }
+  pc = new RTCPeerConnection(ICE);
+  pc.addTrack(videoTrack, new MediaStream([videoTrack]));
+  pc.addTrack(audioTrack, new MediaStream([audioTrack]));
+  pc.onicecandidate = e => { if (e.candidate) base.child('companion_ice').push(e.candidate.toJSON()); };
+  pc.onconnectionstatechange = () => {
+    status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'failed') retry();
+    if (pc.connectionState === 'disconnected') {
+      setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
+    }
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await base.child('companion_offer').set({ type: offer.type, sdp: offer.sdp, oid, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' });
+  publishOrient();
+  if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
+  answerCb = snap => {
+    const ans = snap.val();
+    if (ans && ans.oid === oid && pc && pc.signalingState === 'have-local-offer') {
+      pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp })).then(() => {
+        const st = videoTrack.getSettings();
+        status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+      }).catch(e => { status('Answer failed: ' + e.message, 'bad'); retry(); });
+    }
+  };
+  base.child('studio_answer').on('value', answerCb);
+  iceCb = snap => {
+    const c = snap.val();
+    if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+  };
+  base.child('studio_ice').on('child_added', iceCb);
+}
+
+/* LAN-only pairing against the studio laptop's little server. */
+async function pairLocal() {
+  oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (pc) { try { pc.close(); } catch (e) {} }
+  pc = new RTCPeerConnection(ICE);
+  pc.addTrack(videoTrack, new MediaStream([videoTrack]));
+  pc.addTrack(audioTrack, new MediaStream([audioTrack]));
+  pc.onicecandidate = e => { if (e.candidate) fetch(`/signal/${code}/companion_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {}); };
+  pc.onconnectionstatechange = () => {
+    status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'failed') retry();
+    if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await fetch(`/signal/${code}/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oid, type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' }) }).catch(() => {});
+  publishOrient();
+  if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
+  let got = false;
+  for (let i = 0; i < 120 && !got; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try {
+      const r = await fetch(`/signal/${code}/answer`);
+      if (r.status === 200) {
+        const ans = await r.json();
+        if (ans && ans.oid === oid) {
+          got = true;
+          try { await pc.setRemoteDescription({ type: ans.type, sdp: ans.sdp }); }
+          catch (e) { status('Answer failed: ' + e.message, 'bad'); setTimeout(retry, 2000); return; }
+          const st = videoTrack.getSettings();
+          status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+        }
+      }
+    } catch (e) {}
+  }
+  if (!got && pc && pc.signalingState === 'have-local-offer') { setTimeout(retry, 2000); return; }
+  let iceIdx = 0;
+  const icePoll = setInterval(async () => {
+    if (!pc || pc.signalingState === 'closed') { clearInterval(icePoll); return; }
+    try {
+      const r = await fetch(`/signal/${code}/studio_ice?after=${iceIdx}`);
+      if (r.status === 200) {
+        const j = await r.json();
+        iceIdx = j.next;
+        (j.items || []).forEach(c => { try { if (pc && pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} });
+      }
+    } catch (e) {}
+  }, 700);
+}
+
+function stateLabel(s) {
+  if (s === 'connected') return 'Connected to studio — look at the big screen';
+  if (s === 'connecting') return 'Reaching the studio…';
+  if (s === 'failed') return 'Connection failed, retrying…';
+  if (s === 'disconnected') return 'Studio dropped, reconnecting…';
+  return 'Connection: ' + s;
+}
+
+/* Swap the live video track without tearing down the connection.
+   The old track is stopped FIRST: Android holds the camera, so asking for a
+   second stream while the first still runs fails or returns the same camera. */
+async function swapVideo() {
+  const old = videoTrack;
+  videoTrack = null;
+  if (old) old.stop();
+  let s;
+  try { s = await navigator.mediaDevices.getUserMedia(constraints()); }
+  catch (e) {
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); }
+    catch (e2) {
+      videoTrack = old || null;
+      if (videoTrack) $('preview').srcObject = new MediaStream([videoTrack]);
+      throw e2;
+    }
+  }
+  const t = s.getVideoTracks()[0];
+  videoTrack = t;
+  $('preview').srcObject = new MediaStream([videoTrack]);
+  const sender = pc ? pc.getSenders().find(x => x.track && x.track.kind === 'video') : null;
+  if (sender) { try { await sender.replaceTrack(t); } catch (e) { status('Studio link: ' + e.message, 'bad'); } }
+  const st = t.getSettings();
+  return `${st.width || '?'}x${st.height || '?'}`;
+}
+
+$('flip').onclick = async () => {
+  facing = facing === 'environment' ? 'user' : 'environment';
+  try { const r = await swapVideo(); status(`Camera flipped · ${r}`, 'ok'); }
+  catch (e) { status('Flip failed: ' + (e.name || '') + ' ' + e.message, 'bad'); }
+};
+
+$('quality').onchange = async () => {
+  try { const r = await swapVideo(); status(`Quality ${$('quality').value}p · ${r}`, 'ok'); }
+  catch (e) { status('Quality change failed: ' + (e.name || '') + ' ' + e.message, 'bad'); }
+};
+
+$('micgain').oninput = e => { if (micGainNode) micGainNode.gain.value = muted ? 0 : Number(e.target.value) / 100; };
+
+$('mute').onclick = () => {
+  muted = !muted;
+  if (micGainNode) micGainNode.gain.value = muted ? 0 : Number($('micgain').value) / 100;
+  $('mute').textContent = muted ? 'UNMUTE MIC' : 'MUTE MIC';
+};
+
+function retry() {
+  if (!code) return;
+  if (!LOCAL && !db) return;
+  status('Reconnecting…');
+  pair();
+}
+
+$('go').onclick = start;
+if (new URLSearchParams(location.search).get('code')) { $('code').value = new URLSearchParams(location.search).get('code'); start(); }
+</script>
+</body>
+</html>

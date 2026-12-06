@@ -69,8 +69,11 @@ export class HymnBoard {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.hymn = null; this.lang = 'both'; this.pages = []; this.pageIdx = 0;
+    this.st = { font: 'Segoe UI', scale: 100, align: 'left' };
     this._paint();
   }
+  style(o) { this.st = Object.assign(this.st, o || {}); this._paint(); }
+  fontCss(size, weight) { return `${weight || 600} ${size}px '${this.st.font}', sans-serif`; }
   set(hymn, lang) {
     this.hymn = hymn; this.lang = lang;
     this.pages = hymnPages(hymn, lang);
@@ -102,7 +105,7 @@ export class HymnBoard {
   }
 
   _wrap(lines, size, maxW) {
-    this.g.font = `600 ${size}px 'Segoe UI', system-ui, sans-serif`;
+    this.g.font = this.fontCss(size);
     const out = [];
     for (let l of lines) {
       l = l.trim();
@@ -135,9 +138,9 @@ export class HymnBoard {
     g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
     g.textBaseline = 'top';
     if (!this.hymn) {
-      g.fillStyle = '#9ba3bc'; g.font = "600 42px 'Segoe UI', sans-serif";
+      g.fillStyle = '#9ba3bc'; g.font = this.fontCss(42);
       g.textAlign = 'center'; g.fillText('Hymn display', W / 2, H / 2 - 30);
-      g.font = "400 24px 'Segoe UI', sans-serif";
+      g.font = this.fontCss(24, 400);
       g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left';
       return;
@@ -145,18 +148,18 @@ export class HymnBoard {
     const h = this.hymn;
     const pad = 70;
     // header
-    g.fillStyle = '#00d4ff'; g.font = "800 54px 'Segoe UI', sans-serif";
+    g.fillStyle = '#00d4ff'; g.font = this.fontCss(54, 800);
     g.fillText(`HYMN ${h.n}`, pad, 46);
-    g.fillStyle = '#e8ecf4'; g.font = "600 30px 'Segoe UI', sans-serif";
+    g.fillStyle = '#e8ecf4'; g.font = this.fontCss(30);
     let title = hymnTitle(h);
     let titleMax = W - pad * 2 - (pad + 260 - pad);
     if (h.se) {
-      g.font = "500 20px 'Segoe UI', sans-serif";
+      g.font = this.fontCss(20, 500);
       titleMax -= (g.measureText(h.se).width + 30);
       g.fillStyle = '#9ba3bc';
       g.textAlign = 'right'; g.fillText(h.se, W - pad, 62); g.textAlign = 'left';
     }
-    g.font = "600 30px 'Segoe UI', sans-serif";
+    g.font = this.fontCss(30);
     while (title.length > 4 && g.measureText(title).width > titleMax) title = title.slice(0, -2);
     if (title !== hymnTitle(h)) title = title.trimEnd() + '…';
     g.fillStyle = '#e8ecf4';
@@ -182,22 +185,29 @@ export class HymnBoard {
       const label = s.c ? 'Chorus' : s.s ? 'Tonic sol-fa' : (s.v != null ? `Verse ${s.v}` : '');
       let textLines = s.t.slice();
       if (label) {
-        g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = "700 22px 'Segoe UI', sans-serif";
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = this.fontCss(22, 700);
         g.fillText(label, pad, y); y += labelH;
       }
-      const size = this._fit(textLines, W - pad * 2, bodyTop + perBlock - y - 8, 20, 62);
+      const maxBody = bodyTop + perBlock - y - 8;
+      const fitSize = this._fit(textLines, W - pad * 2, maxBody, 20, 62);
+      let size = Math.round(fitSize * (this.st.scale || 100) / 100);
+      if (size !== fitSize && this._wrap(textLines, size, W - pad * 2).length * size * 1.42 > maxBody) size = fitSize;
       const wrapped = this._wrap(textLines, size, W - pad * 2);
-      g.fillStyle = b.color; g.font = `600 ${size}px 'Segoe UI', sans-serif`;
-      for (const l of wrapped) { g.fillText(l, pad, y); y += size * 1.42; }
+      g.fillStyle = b.color; g.font = this.fontCss(size);
+      const al = this.st.align || 'left';
+      g.textAlign = al;
+      const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
+      for (const l of wrapped) { g.fillText(l, bx, y); y += size * 1.42; }
+      g.textAlign = 'left';
       y = bodyTop + perBlock + (blocks.length > 1 ? 26 : 0);
       if (blocks.indexOf(b) === 1) y = bodyTop + perBlock + 26;
     }
     // footer
     const info = this.info();
-    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = "500 22px 'Segoe UI', sans-serif";
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = this.fontCss(22, 500);
     const lbl = ov ? 'Edited' : ((page.y && (page.y.c ? 'Chorus' : page.y.s ? 'Tonic sol-fa' : page.y.v != null ? `Verse ${page.y.v}` : '')) || '');
     g.fillText(lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}`, pad, H - 58);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = "700 18px 'Segoe UI', sans-serif";
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
   }
 }

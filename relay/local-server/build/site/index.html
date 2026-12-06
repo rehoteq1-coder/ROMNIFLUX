@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROMNIFLUX v3 — Church Live Production</title>
+<link rel="manifest" href="./manifest.webmanifest"/>
+<meta name="theme-color" content="#1E1B4B"/>
+<link rel="icon" type="image/png" href="./icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="./icons/icon-192.png"/>
+<style>
+  :root { --bg:#05060a; --surface:#0c1020; --lift:#182030; --rim:#1e2a3d; --cyan:#00d4ff; --live:#ff2d55; --t1:#e8ecf4; --t3:#9ba3bc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
+  header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
+  .logo { color:var(--cyan); font-weight:800; letter-spacing:2px; }
+  .muted { color:var(--t3); }
+  main { display:grid; grid-template-columns:300px 1fr 280px; gap:1px; background:var(--rim); min-height:0; }
+  .col { background:var(--surface); overflow-y:auto; padding:14px; }
+  .panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
+  .panel-h:first-child { margin-top:0; }
+  #program-canvas { width:100%; background:#000; display:block; border:1px solid var(--rim); border-radius:8px; }
+  button { background:var(--lift); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--cyan); }
+  button.sel { border-color:var(--cyan); color:var(--cyan); }
+  button.rec-on { border-color:var(--live); color:var(--live); }
+  input[type=file] { display:none; }
+  select, input[type=text], input[type=range] { width:100%; background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px; }
+  .source-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; }
+  .source-row.on-program { border-color:var(--cyan); }
+  .src-actions { display:flex; gap:4px; }
+  .src-actions button { padding:4px 8px; font-size:11px; }
+  .src-thumb { width:96px; height:54px; border-radius:6px; border:1px solid var(--rim); background:#101318; flex-shrink:0; }
+  .source-row { flex-wrap:wrap; }
+  #edit-text { width:100%; background:#0d1020; color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:10px; font:500 13px/1.5 'Segoe UI', system-ui, sans-serif; resize:vertical; }
+  .swatch { width:34px; height:34px; border-radius:8px; border:1px solid var(--rim); display:inline-block; margin:2px; cursor:pointer; }
+  .meter { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; margin-top:4px; }
+  .meter > i { display:block; height:100%; width:0; background:var(--cyan); }
+  .code-big { font-size:28px; font-weight:800; color:var(--cyan); letter-spacing:6px; }
+  #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
+  .bus { display:flex; gap:8px; align-items:center; padding:10px 18px; background:var(--surface); border-top:1px solid var(--rim); }
+  #take-btn { background:var(--cyan); color:#001018; font-weight:800; padding:10px 26px; }
+  .trans-group { display:flex; gap:6px; }
+  #tbar { flex:1; }
+  .badge { font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--rim); color:var(--t3); }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; z-index:50; align-items:center; justify-content:center; }
+  .overlay.open { display:flex; }
+  .overlay-card { background:var(--surface); border:1px solid var(--rim); border-radius:12px; padding:16px; width:min(560px,94vw); max-height:82vh; display:flex; flex-direction:column; gap:10px; }
+  #hymn-results { overflow-y:auto; max-height:48vh; }
+  .hymn-row { padding:8px 10px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .hymn-row:hover { border-color:var(--cyan); }
+  .hymn-row .hn { color:var(--cyan); font-weight:800; margin-right:8px; }
+  .hymn-first { font-size:13px; margin-top:2px; }
+  #bible-status { font-size:12px; color:var(--t3); min-height:16px; }
+  .bible-selects { display:flex; gap:8px; }
+  .bible-selects select { flex:1; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">ROMNIFLUX <span class="badge">v3</span></span>
+  <span class="muted">Church Live Production</span>
+  <span style="flex:1"></span>
+  <button id="rec-btn">REC</button>
+</header>
+<main>
+  <div class="col">
+    <div class="panel-h">Add source</div>
+    <select id="camera-select"></select>
+    <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+      <button id="add-camera">+ Camera</button>
+      <button id="add-screen">+ Screen</button>
+      <button onclick="document.getElementById('add-file').click()">+ Media</button>
+      <button id="add-hymn">+ Hymn</button>
+      <button id="add-bible">+ Bible</button>
+      <input type="file" id="add-file" accept="video/*,audio/*"/>
+    </div>
+    <div class="panel-h">Colour mats</div>
+    <div id="color-palette"></div>
+    <div class="panel-h">Sources</div>
+    <div id="source-list"></div>
+    <div class="panel-h" id="hymn-panel-h" style="display:none">Hymn display</div>
+    <div id="hymn-panel" style="display:none">
+      <div id="hymn-now" class="muted" style="font-size:12px"></div>
+      <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap">
+        <button data-hlang="yo">Yoruba</button>
+        <button data-hlang="en">English</button>
+        <button data-hlang="both">Both</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <button id="hymn-prev">&#9664; Verse</button>
+        <span id="hymn-page" class="muted" style="font-size:12px"></span>
+        <button id="hymn-next">Verse &#9654;</button>
+      </div>
+      <button id="hymn-edit" style="margin-top:6px">Edit this page</button>
+      <button id="hymn-pick" style="margin-top:6px">Change hymn</button>
+    </div>
+    <div class="panel-h" id="bible-panel-h" style="display:none">Bible display</div>
+    <div id="bible-panel" style="display:none">
+      <div id="bible-now" class="muted" style="font-size:12px"></div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button data-blang="yo">Yoruba</button>
+        <button data-blang="en">English</button>
+        <button data-blang="both">Both</button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center; margin-top:6px">
+        <button id="bible-prev">&#9664; Verse</button>
+        <span id="bible-page" class="muted" style="font-size:12px"></span>
+        <button id="bible-next">Verse &#9654;</button>
+      </div>
+      <button id="bible-edit" style="margin-top:6px">Edit this page</button>
+      <button id="bible-pick" style="margin-top:6px">Change passage</button>
+    </div>
+    <div class="panel-h">Companion phone cameras</div>
+    <div id="companion-slots"></div>
+    <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
+    <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=… (scan the QR or type the code)</div>
+    <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
+    <div class="panel-h">System log</div>
+    <div id="log"></div>
+  </div>
+  <div class="col" style="text-align:center;">
+    <canvas id="program-canvas" width="1280" height="720"></canvas>
+    <div class="muted" style="margin-top:8px;">PROGRAM</div>
+  </div>
+  <div class="col">
+    <div class="panel-h">Transition</div>
+    <div class="trans-group">
+      <button data-transition="cut" class="sel">CUT</button>
+      <button data-transition="dissolve">DISSOLVE</button>
+      <button data-transition="wipe">WIPE</button>
+    </div>
+    <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
+    <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
+    <div class="panel-h">Audio</div>
+    <div class="muted" style="font-size:12px;">Per-source faders appear under each source; meters show live levels.</div>
+    <div class="panel-h">Broadcast</div>
+    <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
+    <div id="dest-list" style="margin-top:6px;"></div>
+    <input type="text" id="dest-name" placeholder="Name e.g. YouTube" style="margin-top:6px;"/>
+    <input type="text" id="dest-url" placeholder="rtmp://server/path/stream-key" style="margin-top:6px;"/>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <button id="dest-add">Add</button>
+      <button id="relay-pack">Download relay list</button>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; align-items:center;">
+      <button id="go-live">GO LIVE</button>
+      <span id="live-state" class="badge">OFFLINE</span>
+    </div>
+    <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
+    <div class="panel-h">Display</div>
+    <button id="display-start">Send program to projector page</button>
+    <div class="panel-h" style="margin-top:14px;">Title &amp; on-air text</div>
+    <input type="text" id="ot-title" placeholder="On-air title e.g. Sunday Service" style="font-size:12px;"/>
+    <input type="text" id="ot-sub" placeholder="Sub-line e.g. Dec 6 · Rehoteq Chapel" style="margin-top:6px; font-size:12px;"/>
+    <select id="ot-mode" style="margin-top:6px;">
+      <option value="lower">Lower third (bottom bar)</option>
+      <option value="banner">Top banner</option>
+      <option value="center">Center title</option>
+    </select>
+    <label style="display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px;">
+      <input type="checkbox" id="ot-live"/> Show LIVE badge
+    </label>
+    <button id="ot-toggle" style="margin-top:8px;">Show on air</button>
+    <div class="panel-h" style="margin-top:14px;">Info ticker</div>
+    <textarea id="ticker-text" rows="3" placeholder="One announcement per line, scrolls live on air" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"></textarea>
+    <select id="ticker-speed" style="margin-top:6px;">
+      <option value="70">Slow crawl</option>
+      <option value="110" selected>Normal crawl</option>
+      <option value="170">Fast crawl</option>
+    </select>
+    <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" style="margin-top:14px;">Church logo</div>
+    <button id="logo-pick" style="margin-top:6px;">Choose logo file</button>
+    <span id="logo-name" style="margin-left:6px; font-size:11px; color:#94a3b8;">No file chosen</span>
+    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"/>
+    <select id="logo-pos" style="margin-top:6px;">
+      <option value="bottom-right" selected>Bottom right</option>
+      <option value="bottom-left">Bottom left</option>
+      <option value="top-right">Top right</option>
+      <option value="top-left">Top left</option>
+    </select>
+    <label style="display:flex; gap:8px; align-items:center; margin-top:6px; font-size:12px;">Size
+      <input type="range" id="logo-size" min="4" max="20" value="10" style="flex:1;"/>
+    </label>
+    <button id="logo-toggle" style="margin-top:8px;">Show logo</button>
+  </div>
+</main>
+<div class="bus">
+  <button id="take-btn">TAKE</button>
+  <input type="range" id="tbar" min="0" max="1000" value="0"/>
+  <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
+</div>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="src/main.js?v=16"></script>
+<div id="hymn-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
+    <input id="hymn-search" type="text" placeholder="Search by number or words — e.g. 74, or rejoice, or dariji"/>
+    <div id="hymn-results"></div>
+    <button id="hymn-close">Close</button>
+  </div>
+</div>
+<div id="bible-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Bible <span class="muted" style="text-transform:none">KJV + Bibeli Mim&#7885; &#183; offline after first load</span></div>
+    <div class="bible-selects">
+      <select id="bible-book"></select>
+      <select id="bible-chap" style="max-width:90px"></select>
+    </div>
+    <input id="bible-verses" type="text" placeholder="Verses e.g. 16-21 (leave empty for the whole chapter)"/>
+    <div id="bible-status"></div>
+    <div style="display:flex; gap:8px">
+      <button id="bible-add">Add to program</button>
+      <button id="bible-close">Close</button>
+    </div>
+  </div>
+</div>
+<div id="edit-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Edit this page <span class="muted" style="text-transform:none">fix the words before it goes on air</span></div>
+    <textarea id="edit-text" rows="10"></textarea>
+    <div class="muted" style="font-size:11px">A line with only --- separates the Yoruba block from the English one. Lines starting with a number keep that verse number on the Bible board.</div>
+    <div style="display:flex; gap:8px">
+      <button id="edit-save">Save</button>
+      <button id="edit-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

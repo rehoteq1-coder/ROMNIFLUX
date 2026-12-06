@@ -1,0 +1,336 @@
+/* ROMNIFLUX v3 — Compositor
+   Canvas 2D frame engine. Sources render per-frame; program/preview buses
+   mix with cut, dissolve, wipe and a manual T-bar. Output never goes black:
+   a dropped source keeps its last good frame until replaced. */
+export class Compositor {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.sources = new Map();      // id -> source {id,label,type,el,canvas,lastDrawn}
+    this.program = null;           // source id
+    this.preview = null;
+    this.transition = { mode: 'cut', durationMs: 500, t: 1, active: false };
+    this.onchange = null;
+    this.onframe = null;
+    this.text = null;   // on-air text: {title, sub, mode, live}
+    this._raf = null;
+    this._tick = null;
+    this._transStarted = 0;
+    this.frames = 0;
+  }
+
+  start() {
+    const loop = () => { this.render(); this._raf = requestAnimationFrame(loop); };
+    this._raf = requestAnimationFrame(loop);
+    // keeps frames flowing (recordings included) when the tab sits in the background
+    if (!this._tick) this._tick = setInterval(() => { if (document.hidden) this.render(); }, 1000);
+  }
+  stop() { if (this._raf) cancelAnimationFrame(this._raf); }
+
+  addSource(src) {
+    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), lastDrawn: null };
+    // offscreen holder keeps the last good frame for never-black behaviour
+    entry.hold = document.createElement('canvas');
+    entry.hold.width = this.canvas.width; entry.hold.height = this.canvas.height;
+    this.sources.set(src.id, entry);
+    if (this.program === null) this.program = src.id;
+    this._emit();
+    return src.id;
+  }
+
+  removeSource(id) {
+    const entry = this.sources.get(id);
+    if (!entry) return;
+    this.sources.delete(id);
+    if (this.program === id) this.program = this._firstOther(id);
+    if (this.preview === id) this.preview = this._firstOther(id);
+    this._emit();
+  }
+
+  _firstOther(id) {
+    for (const k of this.sources.keys()) if (k !== id) return k;
+    return null;
+  }
+
+  setProgram(id) { if (this.sources.has(id)) { this.program = id; this._emit(); } }
+  setPreview(id) { if (this.sources.has(id)) { this.preview = id; this._emit(); } }
+
+  setTransitionMode(mode, durationMs) {
+    this.transition.mode = mode;
+    if (durationMs) this.transition.durationMs = durationMs;
+  }
+
+  /* Auto take: animate t from 0 -> 1 over durationMs, then commit. */
+  take() {
+    if (this.transition.active) {
+      // a transition stalled in a hidden tab must never jam TAKE forever
+      if (performance.now() - this._transStarted > this.transition.durationMs * 4 + 1000) {
+        this.transition.active = false; this.transition.t = 1;
+      } else return;
+    }
+    if (this.preview == null) return;
+    const t0 = performance.now(), dur = this.transition.durationMs;
+    if (this.transition.mode === 'cut') { this._commit(); return; }
+    this.transition.active = true;
+    this._transStarted = t0;
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      this.transition.t = t; this.render();
+      if (t < 1) requestAnimationFrame(step);
+      else { this.transition.active = false; this.transition.t = 1; this._commit(); }
+    };
+    requestAnimationFrame(step);
+  }
+
+  /* Manual T-bar: 0 = full preview, 1 = full program. */
+  rotate(id, dir = 1) {
+    const e = this.sources.get(id);
+    if (!e) return;
+    const cur = e.rotate != null ? e.rotate : this._rotFor(e, e.el && (e.el.videoWidth || e.width) || 0, e.el && (e.el.videoHeight || e.height) || 0);
+    e.rotate = (cur + 90 * dir + 360) % 360;
+    this.render(); this._emit();
+  }
+
+  setTbar(t) { this.transition.t = Math.max(0, Math.min(1, t)); this.render(); }
+
+  _commit() {
+    // real-switcher semantics: TAKE swaps program and preview
+    const p = this.preview, old = this.program;
+    this.program = p; this.preview = old; this.transition.t = 1;
+    this._emit();
+  }
+
+  /* Fit a frame onto the 16:9 canvas. Portrait frames (a phone held upright)
+     are rotated 90 degrees so they land landscape, like a real switcher. */
+  /* Rotation (deg, clockwise) comes from a manual ROT press, else auto: every
+     portrait (taller than wide) frame stands up 90deg to fill the 16:9 program
+     landscape, however the phone is held. Landscape frames never rotate. */
+  _rotFor(entry, sw, sh) {
+    if (entry && entry.rotate != null) return entry.rotate;
+    if (sh > sw) return 90;
+    return 0;
+  }
+
+  _fitDraw(g, frame, entry = {}) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
+    if (!sw || !sh) return;
+    const rot = this._rotFor(entry, sw, sh);
+    const swap = rot % 180 !== 0;
+    const ew = swap ? sh : sw, eh = swap ? sw : sh;
+    const s = Math.min(cw / ew, ch / eh);
+    const w = sw * s, h = sh * s;
+    g.save();
+    g.translate(cw / 2, ch / 2);
+    g.rotate(rot * Math.PI / 180);
+    g.drawImage(frame, -w / 2, -h / 2, w, h);
+    g.restore();
+  }
+
+  _drawSource(ctx, entry, alpha, wipeX) {
+    const el = entry.el;
+    if (!el) { if (entry.lastDrawn) ctx.drawImage(entry.hold, 0, 0); else this._drawBars(ctx); return; }
+    const isVideo = el instanceof HTMLVideoElement;
+    const frame = (isVideo || el instanceof HTMLCanvasElement) ? el : null;
+    const ready = isVideo ? el.readyState >= 2 : true;
+    if (frame && ready) {
+      const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
+      if (sw && sh) {
+        ctx.save();
+        if (alpha < 1) ctx.globalAlpha = alpha;
+        if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, this.canvas.height); ctx.clip(); }
+        this._fitDraw(ctx, frame, entry);
+        ctx.restore();
+        // record last good frame
+        this._fitDraw(entry.hold.getContext('2d'), frame, entry);
+        entry.lastDrawn = true;
+        return;
+      }
+    }
+    // fallback: hold last good frame (never-black) else bars
+    if (entry.lastDrawn) { ctx.drawImage(entry.hold, 0, 0); }
+    else this._drawBars(ctx);
+  }
+
+
+  setText(t) { this.text = t ? { ...t } : null; this.render(); }
+
+  _drawOverlay(ctx) {
+    const t = this.text || {}, cw = this.canvas.width, ch = this.canvas.height;
+    const title = (t.title || '').trim(), sub = (t.sub || '').trim();
+    if (t.live) {
+      const w = 148, hgt = 52, x = cw - w - 26, y = 24;
+      ctx.fillStyle = 'rgba(185,28,28,.94)';
+      ctx.beginPath(); ctx.roundRect(x, y, w, hgt, 10); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x + 30, y + hgt / 2, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('LIVE', x + 52, y + hgt / 2 + 1);
+    }
+    if (!title && !sub) return;
+    const fit = (text, weight, size, maxW) => {
+      ctx.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+      while (size > 14 && ctx.measureText(text).width > maxW) {
+        size -= 2;
+        ctx.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+      }
+      return size;
+    };
+    if (t.mode === 'center') {
+      const bh = 84 + (sub ? 44 : 0), y0 = ch / 2 - bh / 2;
+      const g = ctx.createLinearGradient(cw * 0.5 - cw * 0.36, 0, cw * 0.5 + cw * 0.36, 0);
+      g.addColorStop(0, 'rgba(30,27,75,0)'); g.addColorStop(0.18, 'rgba(30,27,75,.82)');
+      g.addColorStop(0.82, 'rgba(30,27,75,.82)'); g.addColorStop(1, 'rgba(30,27,75,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, cw, bh);
+      ctx.fillStyle = '#22d3ee'; ctx.fillRect(cw / 2 - 90, y0 + bh - 6, 180, 4);
+      if (title) {
+        fit(title, 'bold', 52, cw * 0.62);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 10;
+        ctx.fillText(title, cw / 2, y0 + 58); ctx.shadowBlur = 0;
+      }
+      if (sub) {
+        fit(sub, '600', 28, cw * 0.6);
+        ctx.fillStyle = '#a5b4fc'; ctx.textAlign = 'center';
+        ctx.fillText(sub, cw / 2, y0 + 100);
+      }
+      ctx.textAlign = 'left'; return;
+    }
+    const top = t.mode === 'banner';
+    const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH - ((this.ticker && this.ticker.on) ? 66 : 0);
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
+    g.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
+    g.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
+    ctx.fillStyle = g; ctx.fillRect(0, y0, cw * 0.62, barH);
+    ctx.fillStyle = '#22d3ee'; ctx.fillRect(0, top ? 0 : y0, 8, barH);
+    const tx = 36;
+    if (title) {
+      fit(title, 'bold', 44, cw * 0.56);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+      ctx.fillText(title, tx, y0 + (top ? 56 : 62)); ctx.shadowBlur = 0;
+    }
+    if (sub) {
+      fit(sub, '600', 26, cw * 0.56);
+      ctx.fillStyle = '#7dd3fc'; ctx.textAlign = 'left';
+      ctx.fillText(sub, tx, y0 + (top ? 90 : 100));
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  _drawBars(ctx) {
+    const cw = this.canvas.width, ch = this.canvas.height, bar = cw / 7;
+    const cols = ['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];
+    cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * bar, 0, bar + 1, ch); });
+  }
+
+  render() {
+    this._renderFrame();
+    if (this.text) this._drawOverlay(this.ctx);
+    if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
+    if (this.logo && this.logo.img) this._drawLogo(this.ctx);
+    if (this.onframe) { try { this.onframe(); } catch (e) {} }
+  }
+
+  setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
+
+  setLogo(l) { this.logo = l && l.img ? { ...l } : null; this.render(); }
+
+  /* Church logo watermark: drawn on the program output at a chosen corner.
+     Lifts above the info ticker when both are on; steps under the LIVE badge
+     when sitting top-right. */
+  _drawLogo(ctx) {
+    const img = this.logo.img;
+    if (!img || !img.width || !img.height) return;
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const sc = ch / 720;
+    const frac = Math.min(20, Math.max(4, Number(this.logo.size) || 10)) / 100;
+    const h2 = ch * frac;
+    let w2 = h2 * (img.width / img.height);
+    if (w2 > h2 * 3) w2 = h2 * 3;
+    const pad = Math.round(24 * sc);
+    const lift = (this.ticker && this.ticker.on ? Math.round(72 * sc) : 0);
+    const pos = this.logo.pos || 'bottom-right';
+    let x, y;
+    if (pos === 'bottom-left') { x = pad; y = ch - h2 - pad - lift; }
+    else if (pos === 'top-left') { x = pad; y = pad; }
+    else if (pos === 'top-right') { x = cw - w2 - pad; y = pad + ((this.text && this.text.live) ? Math.round(60 * sc) : 0); }
+    else { x = cw - w2 - pad; y = ch - h2 - pad - lift; }
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+    ctx.restore();
+  }
+
+  /* Scrolling info crawl along the bottom: announcements the operator edits
+     live while on air. One line = one announcement, joined with bullets. */
+  _drawTicker(ctx) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const items = (this.ticker.text || '').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!items.length) return;
+    const h = 64, y0 = ch - h;
+    const msg = items.join('      •      ');
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,10,28,.88)';
+    ctx.fillRect(0, y0, cw, h);
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(0, y0, cw, 3);
+    ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+    const label = this.ticker.label || 'INFO';
+    const lw = Math.max(96, ctx.measureText(label).width + 36);
+    ctx.fillStyle = 'rgba(76,29,149,.95)';
+    ctx.fillRect(0, y0 + 3, lw, h - 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, lw / 2, y0 + h / 2 + 1);
+    ctx.font = '600 32px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    const gap = 160;
+    const tw = ctx.measureText(msg).width + gap;
+    const speed = Number(this.ticker.speed) || 110;
+    const off = (performance.now() / 1000 * speed) % tw;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(lw, y0, cw - lw, h); ctx.clip();
+    let x = cw - off;
+    while (x < cw) { ctx.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
+    ctx.restore();
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+
+  _renderFrame() {
+    this.frames++;
+    const ctx = this.ctx, cw = this.canvas.width, ch = this.canvas.height;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
+    const pg = this.sources.get(this.program), pv = this.sources.get(this.preview);
+    const tr = this.transition;
+    if (!pg && !pv) { this._drawBars(ctx); return; }
+    if (!pv || (!tr.active && tr.t >= 1)) {
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      else this._drawSource(ctx, pv, 1, null);
+      return;
+    }
+    const t = tr.t;
+    if (tr.mode === 'dissolve') {
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      this._drawSource(ctx, pv, t, null);
+    } else if (tr.mode === 'wipe') {
+      const x = Math.round(cw * t);
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x, ch); ctx.clip();
+      this._drawSource(ctx, pv, 1, null); ctx.restore();
+    }
+  }
+
+  _emit() { if (this.onchange) this.onchange(this.state()); }
+  state() {
+    return {
+      program: this.program, preview: this.preview,
+      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient })),
+      transition: { ...this.transition }
+    };
+  }
+
+  /* Program output as a live stream (for recording / display / WHIP). */
+  captureStream(fps = 30) { return this.canvas.captureStream(fps); }
+}
