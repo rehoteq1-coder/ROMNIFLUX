@@ -138,7 +138,7 @@ export class Compositor {
       if (sw && sh) {
         ctx.save();
         if (alpha < 1) ctx.globalAlpha = alpha;
-        if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, ch); ctx.clip(); }
+        if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, this.canvas.height); ctx.clip(); }
         this._fitDraw(ctx, frame, entry);
         ctx.restore();
         // record last good frame
@@ -316,11 +316,8 @@ export class Compositor {
       this._drawSource(ctx, pv, t, null);
     } else if (tr.mode === 'wipe') {
       const x = Math.round(cw * t);
-      if (pg) this._drawSource(ctx, pg, 1, x);
-      this._drawSource(ctx, pv, 1, null);
-      ctx.save(); ctx.globalCompositeOperation = 'destination-over';
-      this._drawSource(ctx, pv, 1, null); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.rect(x, 0, cw - x, ch); ctx.clip();
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x, ch); ctx.clip();
       this._drawSource(ctx, pv, 1, null); ctx.restore();
     }
   }
