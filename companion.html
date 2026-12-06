@@ -52,8 +52,6 @@
   </div>
   <div id="status"></div>
 </div>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const FB_CONFIG = {
@@ -63,7 +61,10 @@ const FB_CONFIG = {
   projectId: 'romniflux',
   storageBucket: 'romniflux.firebasestorage.app'
 };
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+/* Same WiFi as the studio = the page is served by the studio laptop (http),
+   and everything including pairing stays on the church LAN. */
+const LOCAL = location.protocol === 'http:';
+const ICE = { iceServers: LOCAL ? [] : [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
 let oid = null, answerCb = null, iceCb = null, base = null;
@@ -99,8 +100,10 @@ async function ensureMedia() {
 }
 
 function publishOrient() {
-  if (!code || !db) return;
+  if (!code) return;
   const t = (screen.orientation && screen.orientation.type) || 'unknown';
+  if (LOCAL) { fetch(`/signal/${code}/orient`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orient: t }) }).catch(() => {}); return; }
+  if (!db) return;
   db.ref(`omniflux/sessions/${code}/companion_orient`).set(t).catch(() => {});
 }
 
@@ -108,19 +111,37 @@ async function start() {
   code = $('code').value.trim().toUpperCase();
   if (code.length !== 6) { status('Enter the 6-character code.', 'bad'); return; }
   $('go').disabled = true;
+  if (LOCAL && !window.isSecureContext) {
+    status('Phones need https: install the CA file (http://' + location.hostname + ':8080/ca.crt) in Settings, then open the https link from the QR.', 'bad');
+    $('go').disabled = false;
+    return;
+  }
   try { await ensureMedia(); }
   catch (e) { status('Camera permission needed (' + e.name + ').', 'bad'); $('go').disabled = false; return; }
   $('controls').style.display = 'grid';
   $('audiopanel').style.display = 'block';
   $('qualpanel').style.display = 'block';
-  if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
-  db = firebase.database();
+  if (LOCAL) { db = null; }
+  else {
+    await loadFirebase();
+    if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+    db = firebase.database();
+  }
   await pair();
+}
+
+function loadFirebase() {
+  return Promise.all([
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js'
+  ].map(u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); })));
 }
 
 /* One pairing attempt: fresh ids, old answer wiped, so a stale reply from an
    earlier attempt can never be applied to the new connection. */
-async function pair() {
+async function pair() { if (LOCAL) return pairLocal(); return pairFirebase(); }
+
+async function pairFirebase() {
   base = db.ref(`omniflux/sessions/${code}`);
   oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   if (answerCb) base.child('studio_answer').off('value', answerCb);
@@ -162,6 +183,56 @@ async function pair() {
     if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
   };
   base.child('studio_ice').on('child_added', iceCb);
+}
+
+/* LAN-only pairing against the studio laptop's little server. */
+async function pairLocal() {
+  oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (pc) { try { pc.close(); } catch (e) {} }
+  pc = new RTCPeerConnection(ICE);
+  pc.addTrack(videoTrack, new MediaStream([videoTrack]));
+  pc.addTrack(audioTrack, new MediaStream([audioTrack]));
+  pc.onicecandidate = e => { if (e.candidate) fetch(`/signal/${code}/companion_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {}); };
+  pc.onconnectionstatechange = () => {
+    status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'failed') retry();
+    if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await fetch(`/signal/${code}/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oid, type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' }) }).catch(() => {});
+  publishOrient();
+  if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
+  let got = false;
+  for (let i = 0; i < 120 && !got; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try {
+      const r = await fetch(`/signal/${code}/answer`);
+      if (r.status === 200) {
+        const ans = await r.json();
+        if (ans && ans.oid === oid) {
+          got = true;
+          try { await pc.setRemoteDescription({ type: ans.type, sdp: ans.sdp }); }
+          catch (e) { status('Answer failed: ' + e.message, 'bad'); setTimeout(retry, 2000); return; }
+          const st = videoTrack.getSettings();
+          status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+        }
+      }
+    } catch (e) {}
+  }
+  if (!got && pc && pc.signalingState === 'have-local-offer') { setTimeout(retry, 2000); return; }
+  let iceIdx = 0;
+  const icePoll = setInterval(async () => {
+    if (!pc || pc.signalingState === 'closed') { clearInterval(icePoll); return; }
+    try {
+      const r = await fetch(`/signal/${code}/studio_ice?after=${iceIdx}`);
+      if (r.status === 200) {
+        const j = await r.json();
+        iceIdx = j.next;
+        (j.items || []).forEach(c => { try { if (pc && pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} });
+      }
+    } catch (e) {}
+  }, 700);
 }
 
 function stateLabel(s) {
@@ -218,7 +289,8 @@ $('mute').onclick = () => {
 };
 
 function retry() {
-  if (!code || !db) return;
+  if (!code) return;
+  if (!LOCAL && !db) return;
   status('Reconnecting…');
   pair();
 }

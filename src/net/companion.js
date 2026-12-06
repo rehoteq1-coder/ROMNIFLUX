@@ -14,20 +14,24 @@ const FB_CONFIG = {
   storageBucket: 'romniflux.firebasestorage.app'
 };
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const ICE_LOCAL = { iceServers: [] };   // same WiFi: direct connection, no STUN needed
 
 export class CompanionHub {
-  constructor(hooks = {}) {
+  constructor(hooks = {}, opts = {}) {
     this.onStream = hooks.onStream || (() => {});
     this.onStatus = hooks.onStatus || (() => {});
     this.onError = hooks.onError || (() => {});
     this.onAudio = hooks.onAudio || (() => {});
+    this.mode = opts.mode || 'firebase';   // 'firebase' pairs over the internet, 'local' pairs on the church LAN only
     this.db = null;
     this.peers = new Map();   // code -> { pc, oid, mix, started, unsub, discTimer, orient }
     this.listening = new Set();
     this.codes = new Set();
+    this._localPolls = new Map();
   }
 
   async init() {
+    if (this.mode === 'local') return;
     if (this.db) return;
     await this._loadSdk();
     if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
@@ -54,7 +58,7 @@ export class CompanionHub {
   /* Open a session: returns the code phones join with. */
   async openSession(code) {
     await this.init();
-    if (!this.listening.has(code)) { this._listen(code); this.listening.add(code); }
+    if (!this.listening.has(code)) { if (this.mode === 'local') this._listenLocal(code); else this._listen(code); this.listening.add(code); }
     this.onStatus(`waiting for camera on code ${code}`);
     return code;
   }
@@ -138,12 +142,84 @@ export class CompanionHub {
     });
   }
 
+  /* LAN-only pairing: the phone posts its offer to the little server running on
+     the studio laptop, the studio answers the same way. No Firebase, no STUN,
+     nothing leaves the church WiFi. */
+  _listenLocal(code) {
+    const seen = { oid: null };
+    const tick = async () => {
+      try {
+        const r = await fetch(`/signal/${code}/offer`);
+        if (r.status !== 200) return;
+        const offer = await r.json();
+        if (!offer || !offer.sdp || offer.oid === seen.oid) return;
+        seen.oid = offer.oid;
+        const prev = this.peers.get(code);
+        if (prev) { try { prev.pc.close(); } catch (e) {} this.peers.delete(code); }
+        this.onStatus(`camera joining on ${code}…`);
+        const pc = new RTCPeerConnection(ICE_LOCAL);
+        const entry = { pc, oid: offer.oid, orient: offer.orient || '', started: false, mix: null, unsub: null };
+        this.peers.set(code, entry);
+        pc.ontrack = ev => {
+          if (ev.track.kind === 'video') {
+            entry.mix = new MediaStream([ev.track]);
+            const p = this.peers.get(code);
+            if (!p || !p.started) { if (p) p.started = true; this.onStream(code, entry.mix, offer.device || 'Phone'); }
+            else entry.mix.addTrack(ev.track);
+          } else {
+            const p = this.peers.get(code);
+            if (p && p.mix) { p.mix.addTrack(ev.track); this.onAudio(code); }
+          }
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            try { if (entry.unsub) entry.unsub(); } catch (e) {}
+            this.peers.delete(code);
+            this.onStatus(`camera ${code} dropped, waiting to rejoin…`);
+            seen.oid = null;   // the phone re-offers; pair again on the next poll
+          }
+        };
+        pc.onicecandidate = e => {
+          if (e.candidate) fetch(`/signal/${code}/studio_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {});
+        };
+        await pc.setRemoteDescription({ type: offer.type, sdp: offer.sdp });
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await fetch(`/signal/${code}/answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oid: offer.oid, type: answer.type, sdp: answer.sdp }) });
+        let iceIdx = 0;
+        const icePoll = setInterval(async () => {
+          try {
+            const r2 = await fetch(`/signal/${code}/companion_ice?after=${iceIdx}`);
+            if (r2.status === 200) {
+              const j = await r2.json();
+              iceIdx = j.next;
+              (j.items || []).forEach(c => { try { if (pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} });
+            }
+          } catch (e) {}
+        }, 700);
+        const orPoll = setInterval(async () => {
+          try {
+            const r3 = await fetch(`/signal/${code}/orient`);
+            if (r3.status === 200) { const o = (await r3.json()).orient; if (o) entry.orient = o; }
+          } catch (e) {}
+        }, 2500);
+        entry.unsub = () => { clearInterval(icePoll); clearInterval(orPoll); };
+        this.onStatus(`camera ${code}: answer sent, connecting…`);
+      } catch (e) { this.onError(`pairing ${code} failed: ${e.message}`); }
+    };
+    const poll = setInterval(tick, 700);
+    this._localPolls.set(code, poll);
+    this.onStatus(`waiting for camera on code ${code} (church LAN)`);
+  }
+
   getOrient(code) { const p = this.peers.get(code); return p ? (p.orient || '') : ''; }
 
   closeSession(code) {
     const p = this.peers.get(code);
     if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
     this.listening.delete(code);
+    const lp = this._localPolls && this._localPolls.get(code);
+    if (lp) { clearInterval(lp); this._localPolls.delete(code); }
     if (this.db) this.db.ref(`omniflux/sessions/${code}`).remove().catch(() => {});
     this.codes.delete(code);
   }

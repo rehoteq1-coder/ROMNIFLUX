@@ -6,14 +6,18 @@ import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=7';
 import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=8';
-import { CompanionHub } from './net/companion.js';
+import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js';
+
+/* Served by the studio laptop over the church WiFi (http) = everything local;
+   GitHub Pages (https) = pairing goes through the internet. */
+const LOCAL_MODE = location.protocol === 'http:';
 import { WhipPublisher } from './net/whip.js';
 
 const $ = id => document.getElementById(id);
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
-  companions: new CompanionHub(), display: null, sessionCode: null, nextId: 1,
+  companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
   live: null, dests: []
 };
 
@@ -52,7 +56,16 @@ async function boot() {
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
   };
   studio.companions.onStatus = s => $('companion-status').textContent = s;
-  $('companion-url').textContent = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
+  (async () => {
+    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
+    if (LOCAL_MODE) {
+      try {
+        const j = await (await fetch('/lanips')).json();
+        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html`;   // phones need https for the camera
+      } catch (e) {}
+    }
+    $('companion-url').textContent = url;
+  })();
   await refreshCameras();
   fillColorPalette();
   meterLoop();
@@ -321,7 +334,7 @@ try {
 }
 
 /* Installable desktop app (PWA) */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if (!LOCAL_MODE) if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 /* Hymn display: the CCC hymn book (Yoruba + English) as a canvas source.
    Search by number or words, pick a hymn, it lands as a source you can TAKE. */

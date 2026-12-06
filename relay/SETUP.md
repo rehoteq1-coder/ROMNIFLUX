@@ -34,3 +34,18 @@ same laptop, and MediaMTX pushes it out to every destination you added
 - If the badge stays at CONNECTING, the relay isn't running yet or the relay
   URL is wrong (default http://localhost:8889/omniflux/whip).
 - Do a private/unlisted test stream before a real service.
+
+
+## No-internet WiFi mode: romniflux-local.exe
+
+Phones pair and send video straight to the studio laptop over the church WiFi. No internet at all.
+
+1. Copy `local-server/romniflux-local.exe` to the studio laptop (anywhere, e.g. `C:\romniflux-relay`) and double-click it. First run creates `romniflux-ca.crt`, `romniflux-server.crt`, `romniflux-server.key`, `romniflux-ca.key` next to it. Let it through the Windows firewall when asked (Private networks).
+2. Studio: open `http://localhost:8080` in Chrome. Same app, same hymns, same bible, same recording. Companion URL points phones at the laptop automatically.
+3. Each phone, once ever: connect to the church WiFi, open `http://<laptop-ip>:8080/ca.crt` in the browser (the laptop's IP is shown in the server window and in the studio's companion panel), download, then Settings > Security > More security settings > Install a certificate > CA certificate > install `romniflux-ca.crt`.
+4. Studio: Companion panel > New camera slot > scan the QR with the phone (it opens `https://<laptop-ip>:8443/companion.html?code=...`), allow camera, GO.
+
+Notes:
+- Pairing, video, audio, recording, hymns and bible all stay on the LAN. Only GO LIVE to YouTube/Facebook uses the internet (that is the outgoing stream; the no-key test loop stays fully offline).
+- If the phone can't open the https link, the church WiFi is blocking device-to-device traffic (common on guest WiFi): use the phone's hotspot (laptop + phones join it) or a small travel router instead.
+- To rebuild the exe from source: `cd relay/local-server && bash build.sh` (needs Go 1.22+). Or in the browser version of the app (github.io), pairing still goes through Firebase and needs internet.
