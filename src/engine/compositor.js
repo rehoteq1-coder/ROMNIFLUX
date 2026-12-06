@@ -197,7 +197,7 @@ export class Compositor {
       ctx.textAlign = 'left'; return;
     }
     const top = t.mode === 'banner';
-    const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH;
+    const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH - ((this.ticker && this.ticker.on) ? 66 : 0);
     const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
     g.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
     g.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
@@ -227,7 +227,46 @@ export class Compositor {
   render() {
     this._renderFrame();
     if (this.text) this._drawOverlay(this.ctx);
+    if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
+  }
+
+  setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
+
+  /* Scrolling info crawl along the bottom: announcements the operator edits
+     live while on air. One line = one announcement, joined with bullets. */
+  _drawTicker(ctx) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const items = (this.ticker.text || '').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!items.length) return;
+    const h = 64, y0 = ch - h;
+    const msg = items.join('      •      ');
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,10,28,.88)';
+    ctx.fillRect(0, y0, cw, h);
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(0, y0, cw, 3);
+    ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+    const label = this.ticker.label || 'INFO';
+    const lw = Math.max(96, ctx.measureText(label).width + 36);
+    ctx.fillStyle = 'rgba(76,29,149,.95)';
+    ctx.fillRect(0, y0 + 3, lw, h - 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, lw / 2, y0 + h / 2 + 1);
+    ctx.font = '600 32px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    const gap = 160;
+    const tw = ctx.measureText(msg).width + gap;
+    const speed = Number(this.ticker.speed) || 110;
+    const off = (performance.now() / 1000 * speed) % tw;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(lw, y0, cw - lw, h); ctx.clip();
+    let x = cw - off;
+    while (x < cw) { ctx.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
+    ctx.restore();
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 
   _renderFrame() {

@@ -162,6 +162,14 @@
       <input type="checkbox" id="ot-live"/> Show LIVE badge
     </label>
     <button id="ot-toggle" style="margin-top:8px;">Show on air</button>
+    <div class="panel-h" style="margin-top:14px;">Info ticker</div>
+    <textarea id="ticker-text" rows="3" placeholder="One announcement per line, scrolls live on air" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"></textarea>
+    <select id="ticker-speed" style="margin-top:6px;">
+      <option value="70">Slow crawl</option>
+      <option value="110" selected>Normal crawl</option>
+      <option value="170">Fast crawl</option>
+    </select>
+    <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
   </div>
 </main>
 <div class="bus">
@@ -170,7 +178,7 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=12"></script>
+<script type="module" src="src/main.js?v=13"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

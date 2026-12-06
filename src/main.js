@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=2';
+import { Compositor } from './engine/compositor.js?v=3';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -281,6 +281,34 @@ function renderDests() {
       <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
     </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
 }
+/* Info ticker: live scrolling announcements on the program output */
+const TICKER_KEY = 'romniflux.ticker';
+function tickerState() {
+  let s = { text: '', speed: 110, on: false };
+  try { s = { ...s, ...(JSON.parse(lsGet(TICKER_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function applyTicker(show) {
+  const s = tickerState();
+  if (show !== undefined) s.on = show;
+  s.text = $('ticker-text').value;
+  s.speed = Number($('ticker-speed').value);
+  try { lsSet(TICKER_KEY, JSON.stringify(s)); } catch (e) {}
+  studio.comp.setTicker(s.on ? s : null);
+  $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
+  log(s.on ? `info ticker on (${s.text.split('\n').filter(x => x.trim()).length} items)` : 'info ticker off');
+}
+$('ticker-text').addEventListener('input', () => { if (tickerState().on) applyTicker(true); });
+$('ticker-speed').addEventListener('change', () => { if (tickerState().on) applyTicker(true); });
+$('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
+{
+  const s = tickerState();
+  $('ticker-text').value = s.text || '';
+  $('ticker-speed').value = String(s.speed || 110);
+  $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
+  if (s.on) studio.comp.setTicker(s);
+}
+
 function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }
 $('dest-add').onclick = () => {
   const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
