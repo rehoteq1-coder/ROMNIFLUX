@@ -151,6 +151,18 @@
     <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
     <div class="panel-h">Display</div>
     <button id="display-start">Send program to projector page</button>
+    <div class="panel-h" style="margin-top:14px;">Title &amp; on-air text</div>
+    <input type="text" id="ot-title" placeholder="On-air title e.g. Sunday Service" style="font-size:12px;"/>
+    <input type="text" id="ot-sub" placeholder="Sub-line e.g. Dec 6 · Rehoteq Chapel" style="margin-top:6px; font-size:12px;"/>
+    <select id="ot-mode" style="margin-top:6px;">
+      <option value="lower">Lower third (bottom bar)</option>
+      <option value="banner">Top banner</option>
+      <option value="center">Center title</option>
+    </select>
+    <label style="display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px;">
+      <input type="checkbox" id="ot-live"/> Show LIVE badge
+    </label>
+    <button id="ot-toggle" style="margin-top:8px;">Show on air</button>
   </div>
 </main>
 <div class="bus">
@@ -159,7 +171,7 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=9"></script>
+<script type="module" src="src/main.js?v=10"></script>
 <script>
   document.getElementById('companion-new').addEventListener('click', () => {
     setTimeout(() => { document.getElementById('companion-code2').textContent = document.getElementById('companion-code').textContent; }, 400);

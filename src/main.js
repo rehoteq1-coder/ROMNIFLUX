@@ -186,6 +186,34 @@ $('rec-btn').onclick = async () => {
 
 function log(msg) { const el = $('log'); el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent; }
 
+/* Title & on-air text */
+const OT_KEY = 'romniflux.ot';
+function otState() {
+  return { title: $('ot-title').value, sub: $('ot-sub').value, mode: $('ot-mode').value, live: $('ot-live').checked };
+}
+function otApply() {
+  const s = otState(); const has = s.title.trim() || s.sub.trim() || s.live;
+  studio.comp.setText(has ? s : null);
+  lsSet(OT_KEY, JSON.stringify(s));
+}
+function otLoad() {
+  try {
+    const s = JSON.parse(lsGet(OT_KEY) || 'null');
+    if (s) {
+      $('ot-title').value = s.title || ''; $('ot-sub').value = s.sub || '';
+      if (s.mode) $('ot-mode').value = s.mode; $('ot-live').checked = !!s.live;
+    }
+  } catch (e) {}
+}
+otLoad();
+['ot-title', 'ot-sub'].forEach(id => { $(id).oninput = otApply; });
+$('ot-mode').onchange = otApply; $('ot-live').onchange = otApply;
+$('ot-toggle').onclick = () => {
+  const show = $('ot-toggle').textContent.startsWith('Show');
+  if (show) { otApply(); $('ot-toggle').textContent = 'Hide from air'; log('on-air text shown'); }
+  else { studio.comp.setText(null); $('ot-toggle').textContent = 'Show on air'; log('on-air text hidden'); }
+};
+
 /* Broadcast: destinations + GO LIVE over the laptop relay */
 const DEST_KEY = 'romniflux.destinations', RELAY_KEY = 'romniflux.relayUrl';
 function renderDests() {

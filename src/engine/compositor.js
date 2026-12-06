@@ -12,6 +12,7 @@ export class Compositor {
     this.transition = { mode: 'cut', durationMs: 500, t: 1, active: false };
     this.onchange = null;
     this.onframe = null;
+    this.text = null;   // on-air text: {title, sub, mode, live}
     this._raf = null;
     this._tick = null;
     this._transStarted = 0;
@@ -151,6 +152,72 @@ export class Compositor {
     else this._drawBars(ctx);
   }
 
+
+  setText(t) { this.text = t ? { ...t } : null; this.render(); }
+
+  _drawOverlay(ctx) {
+    const t = this.text || {}, cw = this.canvas.width, ch = this.canvas.height;
+    const title = (t.title || '').trim(), sub = (t.sub || '').trim();
+    if (t.live) {
+      const w = 148, hgt = 52, x = cw - w - 26, y = 24;
+      ctx.fillStyle = 'rgba(185,28,28,.94)';
+      ctx.beginPath(); ctx.roundRect(x, y, w, hgt, 10); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x + 30, y + hgt / 2, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('LIVE', x + 52, y + hgt / 2 + 1);
+    }
+    if (!title && !sub) return;
+    const fit = (text, weight, size, maxW) => {
+      ctx.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+      while (size > 14 && ctx.measureText(text).width > maxW) {
+        size -= 2;
+        ctx.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+      }
+      return size;
+    };
+    if (t.mode === 'center') {
+      const bh = 84 + (sub ? 44 : 0), y0 = ch / 2 - bh / 2;
+      const g = ctx.createLinearGradient(cw * 0.5 - cw * 0.36, 0, cw * 0.5 + cw * 0.36, 0);
+      g.addColorStop(0, 'rgba(30,27,75,0)'); g.addColorStop(0.18, 'rgba(30,27,75,.82)');
+      g.addColorStop(0.82, 'rgba(30,27,75,.82)'); g.addColorStop(1, 'rgba(30,27,75,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, cw, bh);
+      ctx.fillStyle = '#22d3ee'; ctx.fillRect(cw / 2 - 90, y0 + bh - 6, 180, 4);
+      if (title) {
+        fit(title, 'bold', 52, cw * 0.62);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 10;
+        ctx.fillText(title, cw / 2, y0 + 58); ctx.shadowBlur = 0;
+      }
+      if (sub) {
+        fit(sub, '600', 28, cw * 0.6);
+        ctx.fillStyle = '#a5b4fc'; ctx.textAlign = 'center';
+        ctx.fillText(sub, cw / 2, y0 + 100);
+      }
+      ctx.textAlign = 'left'; return;
+    }
+    const top = t.mode === 'banner';
+    const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH;
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
+    g.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
+    g.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
+    ctx.fillStyle = g; ctx.fillRect(0, y0, cw * 0.62, barH);
+    ctx.fillStyle = '#22d3ee'; ctx.fillRect(0, top ? 0 : y0, 8, barH);
+    const tx = 36;
+    if (title) {
+      fit(title, 'bold', 44, cw * 0.56);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+      ctx.fillText(title, tx, y0 + (top ? 56 : 62)); ctx.shadowBlur = 0;
+    }
+    if (sub) {
+      fit(sub, '600', 26, cw * 0.56);
+      ctx.fillStyle = '#7dd3fc'; ctx.textAlign = 'left';
+      ctx.fillText(sub, tx, y0 + (top ? 90 : 100));
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
   _drawBars(ctx) {
     const cw = this.canvas.width, ch = this.canvas.height, bar = cw / 7;
     const cols = ['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];
@@ -159,6 +226,7 @@ export class Compositor {
 
   render() {
     this._renderFrame();
+    if (this.text) this._drawOverlay(this.ctx);
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
   }
 
