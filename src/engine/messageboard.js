@@ -71,6 +71,7 @@ export class MessageBoard {
     const maxW = W - pad * 2;
     const sc = (this.st.scale || 100) / 100;
     const size = this._fit(lines, maxW, bodyH, 22, Math.round(62 * sc));
+    const wrapped = this._wrap(lines, size, maxW);
     const al = this.st.align || 'center';
     g.textAlign = al;
     const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);

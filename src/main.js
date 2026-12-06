@@ -6,7 +6,7 @@ import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=9';
 import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=9';
-import { MessageBoard } from './engine/messageboard.js?v=2';
+import { MessageBoard } from './engine/messageboard.js?v=3';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js';
 
