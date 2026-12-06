@@ -112,11 +112,10 @@
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
     </div>
     <div class="panel-h">Companion phone cameras</div>
-    <div>Shared code: <span id="companion-code" class="code-big">— — — — — —</span></div>
-    <button id="companion-new" style="margin-top:8px;">New session code</button>
-    <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=<span id="companion-code2">—</span></div>
+    <div id="companion-slots"></div>
+    <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
+    <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=… (scan the QR or type the code)</div>
     <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
-    <canvas id="companion-qr" width="180" height="180" style="display:none; border-radius:8px; margin-top:8px; background:#fff;"></canvas>
     <div class="panel-h">System log</div>
     <div id="log"></div>
   </div>
@@ -171,12 +170,7 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=10"></script>
-<script>
-  document.getElementById('companion-new').addEventListener('click', () => {
-    setTimeout(() => { document.getElementById('companion-code2').textContent = document.getElementById('companion-code').textContent; }, 400);
-  });
-</script>
+<script type="module" src="src/main.js?v=11"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

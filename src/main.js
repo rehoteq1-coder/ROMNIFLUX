@@ -42,7 +42,9 @@ async function boot() {
   studio.companions.onStream = (code, stream, label) => {
     const prev = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (prev) { studio.audio.detach(prev.id); studio.comp.removeSource(prev.id); }
-    addSourceStream(studio.companions.toSource(code, stream, label, studio.companions.getOrient(code)));
+    const slot = (studio.slots || []).find(s => s.code === code);
+    const nice = slot ? `Camera ${slot.n}` : label;
+    addSourceStream(studio.companions.toSource(code, stream, nice, studio.companions.getOrient(code)));
   };
   studio.companions.onError = s => log('companion: ' + s);
   studio.companions.onAudio = code => {
@@ -138,18 +140,61 @@ $('source-list').addEventListener('input', e => {
   studio.audio.setGain(Number(row.dataset.id), Number(e.target.value) / 100);
 });
 
-/* Companion session */
-$('companion-new').onclick = async () => {
+/* Companion slots: one code (and one QR) per phone camera, up to 4 */
+const SLOT_KEY = 'romniflux.slots';
+studio.slots = [];
+const $slots = $('companion-slots');
+function slotUrl(code) { return `${$('companion-url').textContent}?code=${code}`; }
+function addSlotRow(n, code) {
+  const row = document.createElement('div');
+  row.style.cssText = 'border:1px solid #1e293b; border-radius:8px; padding:8px; margin-top:8px;';
+  row.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:12px; color:#7dd3fc; font-weight:700;">CAMERA ${n}</span>
+      <button data-slotbtn="${n}" style="font-size:11px; padding:4px 8px;">New code</button>
+    </div>
+    <div style="margin-top:4px;"><span class="code-big" data-slotcode="${n}">— — — — — —</span></div>
+    <canvas data-slotqr="${n}" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
+    <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" data-sloturl="${n}"></div>`;
+  $slots.appendChild(row);
+  const s = { n, code: null, row };
+  studio.slots.push(s);
+  row.querySelector(`[data-slotbtn="${n}"]`).onclick = () => genSlotCode(s);
+  if (code) showSlotCode(s, code);
+  return s;
+}
+async function showSlotCode(s, code) {
+  s.code = code;
+  s.row.querySelector(`[data-slotcode="${s.n}"]`).textContent = code.split('').join(' ');
+  const qr = s.row.querySelector(`[data-slotqr="${s.n}"]`);
+  qr.style.display = 'inline-block';
+  drawQr(qr, slotUrl(code));
+  s.row.querySelector(`[data-sloturl="${s.n}"]`).textContent = slotUrl(code);
+  try { lsSet(SLOT_KEY, JSON.stringify(studio.slots.filter(x => x.code).map(x => ({ n: x.n, code: x.code })))); } catch (e) {}
+}
+async function genSlotCode(s) {
   try {
-    studio.sessionCode = studio.companions.newCode();
-    await studio.companions.openSession(studio.sessionCode);
-    $('companion-code').textContent = studio.sessionCode;
-    drawQr($('companion-qr'), `${$('companion-url').textContent}?code=${studio.sessionCode}`);
+    const code = studio.companions.newCode();
+    await studio.companions.openSession(code);
+    await showSlotCode(s, code);
+    log(`camera slot ${s.n} ready on code ${code}`);
   } catch (e) {
     log('companion pairing failed: ' + e.message);
     $('companion-status').textContent = 'pairing failed: ' + e.message;
   }
+}
+$('companion-addslot').onclick = () => {
+  if (studio.slots.length >= 4) { log('up to 4 camera slots'); return; }
+  addSlotRow(studio.slots.length + 1, null);
 };
+/* restore saved slots so a refresh keeps the codes the phones already joined */
+try {
+  const saved = JSON.parse(lsGet(SLOT_KEY) || '[]');
+  saved.slice(0, 4).forEach(sv => {
+    const s = addSlotRow(sv.n, null);
+    studio.companions.openSession(sv.code).then(() => showSlotCode(s, sv.code)).catch(() => {});
+  });
+} catch (e) {}
 
 function drawQr(canvas, text) {
   canvas.style.display = 'inline-block';
