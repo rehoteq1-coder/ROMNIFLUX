@@ -1,6 +1,6 @@
 /* ROMNIFLUX service worker: keeps the installed app fresh online and usable offline.
    Only same-origin app files are cached; Firebase and relay traffic passes through untouched. */
-const CACHE = 'romniflux-shell-v2';
+const CACHE = 'romniflux-shell-v3';
 const ASSETS = [
   './', './index.html', './companion.html', './display.html', './manifest.webmanifest',
   './src/main.js',
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: 'reload' }).then(r => {
       if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))
