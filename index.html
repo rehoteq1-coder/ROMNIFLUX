@@ -170,6 +170,18 @@
       <option value="170">Fast crawl</option>
     </select>
     <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" style="margin-top:14px;">Church logo</div>
+    <input type="file" id="logo-file" accept="image/*" style="margin-top:6px; font-size:12px; color:#e2e8f0; width:100%;"/>
+    <select id="logo-pos" style="margin-top:6px;">
+      <option value="bottom-right" selected>Bottom right</option>
+      <option value="bottom-left">Bottom left</option>
+      <option value="top-right">Top right</option>
+      <option value="top-left">Top left</option>
+    </select>
+    <label style="display:flex; gap:8px; align-items:center; margin-top:6px; font-size:12px;">Size
+      <input type="range" id="logo-size" min="4" max="20" value="10" style="flex:1;"/>
+    </label>
+    <button id="logo-toggle" style="margin-top:8px;">Show logo</button>
   </div>
 </main>
 <div class="bus">
@@ -178,7 +190,7 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=13"></script>
+<script type="module" src="src/main.js?v=14"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

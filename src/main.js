@@ -301,12 +301,70 @@ function applyTicker(show) {
 $('ticker-text').addEventListener('input', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-speed').addEventListener('change', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
+
+/* Church logo: uploaded once, sits on the program output in a chosen corner.
+   Stored locally in the browser, so it survives reloads and works offline. */
+const LOGO_KEY = 'romniflux.logo';
+const logoMeta = { img: null };
+function logoState() {
+  let s = { data: '', pos: 'bottom-right', size: 10, on: false };
+  try { s = { ...s, ...(JSON.parse(lsGet(LOGO_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function applyLogo(show) {
+  const s = logoState();
+  if (show !== undefined) s.on = show;
+  s.pos = $('logo-pos').value;
+  s.size = Number($('logo-size').value);
+  try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (e) {}
+  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size } : null);
+  if (s.on && !logoMeta.img && s.data) {
+    const im = new Image();
+    im.onload = () => { logoMeta.img = im; paint(); };
+    im.onerror = () => log('logo file could not be read');
+    im.src = s.data;
+  } else paint();
+  $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
+  log(s.on ? 'church logo on' : 'church logo off');
+}
+$('logo-file').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const s = logoState(); s.data = String(r.result || '');
+    try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) {}
+    const im = new Image();
+    im.onload = () => {
+      logoMeta.img = im;
+      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size });
+      log('church logo loaded (' + Math.round(f.size / 1024) + ' KB)');
+    };
+    im.onerror = () => log('that file is not a readable image');
+    im.src = s.data;
+  };
+  r.readAsDataURL(f);
+});
+$('logo-pos').addEventListener('change', () => { if (logoState().on) applyLogo(true); });
+$('logo-size').addEventListener('input', () => { if (logoState().on) applyLogo(true); });
+$('logo-toggle').onclick = () => applyLogo(!logoState().on);
 {
   const s = tickerState();
   $('ticker-text').value = s.text || '';
   $('ticker-speed').value = String(s.speed || 110);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
+}
+{
+  const s = logoState();
+  $('logo-pos').value = s.pos || 'bottom-right';
+  $('logo-size').value = String(s.size || 10);
+  $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
+  if (s.on && s.data) {
+    const im = new Image();
+    im.onload = () => { logoMeta.img = im; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size }); };
+    im.src = s.data;
+  }
 }
 
 function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }

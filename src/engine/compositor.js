@@ -228,10 +228,39 @@ export class Compositor {
     this._renderFrame();
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
+    if (this.logo && this.logo.img) this._drawLogo(this.ctx);
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
   }
 
   setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
+
+  setLogo(l) { this.logo = l && l.img ? { ...l } : null; this.render(); }
+
+  /* Church logo watermark: drawn on the program output at a chosen corner.
+     Lifts above the info ticker when both are on; steps under the LIVE badge
+     when sitting top-right. */
+  _drawLogo(ctx) {
+    const img = this.logo.img;
+    if (!img || !img.width || !img.height) return;
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const sc = ch / 720;
+    const frac = Math.min(20, Math.max(4, Number(this.logo.size) || 10)) / 100;
+    const h2 = ch * frac;
+    let w2 = h2 * (img.width / img.height);
+    if (w2 > h2 * 3) w2 = h2 * 3;
+    const pad = Math.round(24 * sc);
+    const lift = (this.ticker && this.ticker.on ? Math.round(72 * sc) : 0);
+    const pos = this.logo.pos || 'bottom-right';
+    let x, y;
+    if (pos === 'bottom-left') { x = pad; y = ch - h2 - pad - lift; }
+    else if (pos === 'top-left') { x = pad; y = pad; }
+    else if (pos === 'top-right') { x = cw - w2 - pad; y = pad + ((this.text && this.text.live) ? Math.round(60 * sc) : 0); }
+    else { x = cw - w2 - pad; y = ch - h2 - pad - lift; }
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+    ctx.restore();
+  }
 
   /* Scrolling info crawl along the bottom: announcements the operator edits
      live while on air. One line = one announcement, joined with bullets. */
