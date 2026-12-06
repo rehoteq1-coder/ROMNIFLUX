@@ -3,10 +3,10 @@ import { Compositor } from './engine/compositor.js?v=4';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=8';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=9';
 import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=9';
-import { MessageBoard } from './engine/messageboard.js?v=1';
+import { MessageBoard } from './engine/messageboard.js?v=2';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js';
 

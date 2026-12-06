@@ -189,9 +189,7 @@ export class HymnBoard {
         g.fillText(label, pad, y); y += labelH;
       }
       const maxBody = bodyTop + perBlock - y - 8;
-      const fitSize = this._fit(textLines, W - pad * 2, maxBody, 20, 62);
-      let size = Math.round(fitSize * (this.st.scale || 100) / 100);
-      if (size !== fitSize && this._wrap(textLines, size, W - pad * 2).length * size * 1.42 > maxBody) size = fitSize;
+      const size = this._fit(textLines, W - pad * 2, maxBody, 20, Math.round(62 * (this.st.scale || 100) / 100));
       const wrapped = this._wrap(textLines, size, W - pad * 2);
       g.fillStyle = b.color; g.font = this.fontCss(size);
       const al = this.st.align || 'left';

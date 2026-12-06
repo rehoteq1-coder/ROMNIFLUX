@@ -70,13 +70,7 @@ export class MessageBoard {
     const lines = String(this.text).split('\n');
     const maxW = W - pad * 2;
     const sc = (this.st.scale || 100) / 100;
-    const fit = this._fit(lines, maxW, bodyH, 22, 62);
-    let size = Math.round(fit * sc);
-    if (size !== fit) {
-      const hgt = this._wrap(lines, size, maxW).length * size * 1.42;
-      if (hgt > bodyH) size = fit;   // never let a big size spill off the screen
-    }
-    const wrapped = this._wrap(lines, size, maxW);
+    const size = this._fit(lines, maxW, bodyH, 22, Math.round(62 * sc));
     const al = this.st.align || 'center';
     g.textAlign = al;
     const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
