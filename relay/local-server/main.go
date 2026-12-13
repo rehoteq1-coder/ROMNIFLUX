@@ -110,6 +110,47 @@ func storeFrame(b []byte) {
 	dmu.Unlock()
 }
 
+var (
+	sst    sync.Mutex
+	dState []byte
+)
+
+func storeState(b []byte) {
+	sst.Lock()
+	dState = b
+	sst.Unlock()
+}
+
+func latestState() []byte {
+	sst.Lock()
+	defer sst.Unlock()
+	return dState
+}
+
+func addDisplayStateRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("OPTIONS /display/state", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /display/state", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		b := body(r)
+		if len(b) == 0 || len(b) > 512*1024 {
+			http.Error(w, "bad body", 400)
+			return
+		}
+		storeState(b)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /display/state", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(latestState())
+	})
+}
+
 func latestFrame() []byte {
 	dmu.Lock()
 	defer dmu.Unlock()
@@ -145,6 +186,7 @@ func sigMux() http.Handler {
 	mux := http.NewServeMux()
 
 	addDisplayRoutes(mux)
+	addDisplayStateRoutes(mux)
 	mux.HandleFunc("POST /signal/{code}/offer", func(w http.ResponseWriter, r *http.Request) {
 		b := body(r)
 		if b == nil {

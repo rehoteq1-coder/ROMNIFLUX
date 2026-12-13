@@ -121,6 +121,7 @@ export class BibleBoard {
       g.font = this.fontCss(24, 400);
       g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left';
+      this.lastPaint = { kind: 'bible', empty: true };
       return;
     }
     const pad = 70;
@@ -151,6 +152,7 @@ export class BibleBoard {
     const base = measured.reduce((a, m) => a + m.lines.length * m.r.size * 1.42, 0) + rows.length * 16;
     const f = base > avail ? Math.max(0.55, avail / base) : 1;
     let y = bodyTop;
+    const rowsOut = [];
     for (const m of measured) {
       const size = Math.max(14, m.r.size * f);
       if (m.r.n != null) {
@@ -164,6 +166,7 @@ export class BibleBoard {
       const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad + 46);
       for (const l of lines) { g.fillText(l, bx, y); y += size * 1.42; }
       g.textAlign = 'left';
+      rowsOut.push({ n: m.r.n, lines, size: Math.round(size), color: m.r.color });
       y += 16;
     }
     const info = this.info();
@@ -171,5 +174,6 @@ export class BibleBoard {
     g.fillText(`${info.page} of ${info.of}`, pad, H - 58);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+    this.lastPaint = { kind: 'bible', empty: false, ref: this.ref, label: this.label || '', rows: rowsOut, pageLabel: `${info.page} of ${info.of}` };
   }
 }

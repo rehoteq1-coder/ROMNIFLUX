@@ -3,12 +3,12 @@ import { Compositor } from './engine/compositor.js?v=5';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=9';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=10';
 import { HYMNS } from './hymnbook.js';
-import { BibleBoard } from './engine/bibleboard.js?v=9';
-import { MessageBoard } from './engine/messageboard.js?v=3';
+import { BibleBoard } from './engine/bibleboard.js?v=10';
+import { MessageBoard } from './engine/messageboard.js?v=4';
 import { CompanionHub } from './net/companion.js?v=2';
-import { DisplayFeed } from './net/display.js?v=3';
+import { DisplayFeed } from './net/display.js?v=4';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
@@ -33,13 +33,12 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 async function boot() {
   studio.comp = new Compositor($('program-canvas'));
   studio.comp.start();
-  studio.display = new DisplayFeed(studio.comp);
+  studio.display = new DisplayFeed(studio.comp, null, displayState);
   studio.comp.onchange = st => {
     renderSources();
-    if (studio.display) studio.display.sendState({ program: st.program, preview: st.preview });
   };
   $('display-start').onclick = () => {
-    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=3`;
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=4`;
     window.open(url, 'romniflux_display', 'width=1280,height=720');
     studio.display.start(24);
     log('projector feed on');
@@ -141,6 +140,11 @@ function renderSources() {
 }
 
 $('source-list').addEventListener('click', e => {
+  if (!e.target.closest('button')) {          // clicking the row/thumbnail = preview it
+    const row = e.target.closest('.source-row');
+    if (row) { const id = Number(row.dataset.id); if (id) { studio.comp.setPreview(id); log('preview: ' + (studio.comp.sources.get(id)?.label || id)); } }
+    return;
+  }
   const b = e.target.closest('button'); if (!b) return;
   const id = Number(b.dataset.id);
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
@@ -307,6 +311,29 @@ function renderDests() {
       <button data-act="del-dest" data-id="${d.id}" title="Remove">✕</button>
     </div>`).join('') || '<div class="muted" style="font-size:12px;">No destinations yet.</div>';
 }
+/* What the projector page should show. Text boards are described as data
+   (lastPaint from the board itself) so the projector page renders text
+   locally: verse and message changes reach it instantly, with no video
+   latency. Cameras still travel as JPEG frames. */
+function displayState() {
+  const comp = studio.comp;
+  if (!comp) return { mode: 'none' };
+  const pgId = comp.program;
+  const src = comp.sources.get(pgId);
+  const meta = studio.hymnBoards.get(pgId) || studio.bibleBoards.get(pgId) || studio.messageBoards.get(pgId);
+  const ticker = tickerState();
+  const ls = logoState();
+  return {
+    mode: !src ? 'none' : (meta && meta.board && meta.board.lastPaint ? 'board' : 'video'),
+    board: meta && meta.board ? meta.board.lastPaint : null,
+    pgLabel: src && src.label ? String(src.label) : '',
+    overlay: comp.text ? { title: comp.text.title || '', sub: comp.text.sub || '', mode: comp.text.mode || 'lower', live: !!comp.text.live } : null,
+    ticker: ticker.on ? { on: true, text: ticker.text, speed: ticker.speed } : null,
+    logo: (ls.on && logoMeta.img) ? { pos: ls.pos, size: ls.size, data: ls.data || null } : null,
+    ts: Date.now()
+  };
+}
+
 /* Info ticker: live scrolling announcements on the program output */
 const TICKER_KEY = 'romniflux.ticker';
 function tickerState() {

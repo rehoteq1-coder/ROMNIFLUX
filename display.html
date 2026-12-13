@@ -15,68 +15,317 @@
 <canvas id="out" width="1280" height="720"></canvas>
 <div id="badge">WAITING — open the projector from the studio's "Send program to projector page" button</div>
 <script type="module">
+/* ROMNIFLUX projector page.
+   Two modes arrive:
+   - board mode: the studio describes what is on program as DATA and this page
+     renders it itself. Verse, hymn and message changes land in well under a
+     second with no video encoding in the middle.
+   - video mode: cameras travel as JPEG frames, as before.
+   State arrives on the same-browser channel and from the local exe bridge,
+   so the projector works on a second device on the church LAN too. */
 const g = document.getElementById('out').getContext('2d');
 const badge = document.getElementById('badge');
-let last = 0, badgeLive = false, badgeText = '';
+const W = 1280, H = 720;
+let frameLast = 0, state = null, stateTs = 0, badgeLive = false, badgeText = '';
+let logoCache = { key: '', img: null };
+const F = (size, weight = 600) => `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+
 function setBadge(live, text) {
   if (badgeLive === live && badgeText === text) return;
   badgeLive = live; badgeText = text;
   badge.classList.toggle('live', live);
   badge.textContent = text;
 }
-function drawBitmap(bmp) {
-  g.drawImage(bmp, 0, 0);
-  if (bmp.close) bmp.close();
-  last = Date.now();
-  setBadge(true, 'LIVE — studio connected');
+function updateBadge() {
+  const now = Date.now();
+  const stateFresh = state && now - stateTs < 3500;
+  if (stateFresh && state.mode === 'board') setBadge(true, 'LIVE — instant text (studio connected)');
+  else if (now - frameLast < 3500) setBadge(true, 'LIVE — studio connected (video)');
+  else if (stateFresh && state.mode === 'video') setBadge(false, 'WAITING — video link loading, keep the studio page open');
+  else setBadge(false, 'WAITING — open the projector from the studio\'s "Send program to projector page" button');
 }
-(function watchdog() {
-  if (last && Date.now() - last > 3500) setBadge(false, 'WAITING — studio link lost, keep the studio page open');
-  requestAnimationFrame(watchdog);
-})();
+function drawBitmap(bmp) { g.drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); frameLast = Date.now(); updateBadge(); }
 
-/* Path 1: same-browser channel (studio and this page share an address). */
+function fit(text, weight, size, maxW) {
+  g.font = F(size, weight);
+  while (size > 14 && g.measureText(text).width > maxW) { size -= 2; g.font = F(size, weight); }
+  return size;
+}
+
+/* --- board painters, mirrors of the studio engines --- */
+function paintBoard(b) {
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
+  g.textBaseline = 'top'; g.textAlign = 'left';
+  const pad = 70;
+  if (b.kind === 'hymn') {
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(42); g.textAlign = 'center';
+      g.fillText('Hymn display', W / 2, H / 2 - 30);
+      g.font = F(24, 400); g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
+      g.textAlign = 'left'; return;
+    }
+    g.fillStyle = '#00d4ff'; g.font = F(54, 800); g.fillText('HYMN ' + b.no, pad, 46);
+    if (b.se) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.se, W - pad, 62); g.textAlign = 'left'; }
+    g.fillStyle = '#e8ecf4'; g.font = F(30); g.fillText(b.title, pad + 260, 58);
+    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    const bodyTop = 150, bodyBot = H - 84, n = b.blocks.length;
+    const perBlock = (bodyBot - bodyTop - (n - 1) * 26) / Math.max(n, 1);
+    let y = bodyTop;
+    b.blocks.forEach((blk, i) => {
+      if (blk.label) {
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = F(22, 700); g.fillText(blk.label, pad, y); y += 34;
+      }
+      g.fillStyle = blk.color; g.font = F(blk.size);
+      g.textAlign = blk.align || 'left';
+      const bx = g.textAlign === 'center' ? W / 2 : (g.textAlign === 'right' ? W - pad : pad);
+      for (const l of blk.lines) { g.fillText(l, bx, y); y += blk.size * 1.42; }
+      g.textAlign = 'left';
+      y = bodyTop + perBlock + (n > 1 ? 26 : 0);
+      if (i === 1) y = bodyTop + perBlock + 26;
+    });
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(22, 500); g.fillText(b.pageLabel, pad, H - 58);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+  } else if (b.kind === 'bible') {
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(42); g.textAlign = 'center';
+      g.fillText('Bible display', W / 2, H / 2 - 30);
+      g.font = F(24, 400); g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
+      g.textAlign = 'left'; return;
+    }
+    g.fillStyle = '#00d4ff'; g.font = F(50, 800); g.fillText(b.ref, pad, 48);
+    if (b.label) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.label, W - pad, 60); g.textAlign = 'left'; }
+    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    let y = 150;
+    for (const r of b.rows) {
+      const size = r.size;
+      if (r.n != null) {
+        g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = F(Math.round(size * 0.55), 800);
+        g.fillText(String(r.n), pad, y + Math.round((size - size * 0.55) / 2));
+      }
+      g.fillStyle = r.color; g.font = F(size);
+      const bx = pad + 46;
+      for (const l of r.lines) { g.fillText(l, bx, y); y += size * 1.42; }
+      y += 16;
+    }
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(22, 500); g.fillText(b.pageLabel, pad, H - 58);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+  } else if (b.kind === 'msg') {
+    g.fillStyle = '#00d4ff'; g.font = F(26, 800); g.fillText('SPECIAL MESSAGE', pad, 44);
+    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(30); g.textAlign = 'center';
+      g.fillText('Type the message in the Special message panel', W / 2, H / 2 - 20);
+      g.textAlign = 'left'; return;
+    }
+    const bodyTop = 130, bodyBot = H - 90, bodyH = bodyBot - bodyTop;
+    const size = b.size, al = b.align || 'center';
+    g.fillStyle = '#ffffff'; g.font = F(size);
+    g.textAlign = al;
+    const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
+    const hgt = b.lines.length * size * 1.42;
+    let y = bodyTop + Math.max(0, (bodyH - hgt) / 2);
+    for (const l of b.lines) { g.fillText(l, bx, y); y += size * 1.42; }
+    g.textAlign = 'left';
+  }
+}
+
+function paintOverlay(t) {
+  if (t.live) {
+    const w = 148, hgt = 52, x = W - w - 26, y = 24;
+    g.fillStyle = 'rgba(185,28,28,.94)'; g.beginPath(); g.roundRect(x, y, w, hgt, 10); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + 30, y + hgt / 2, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.font = F(30, 'bold'); g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('LIVE', x + 52, y + hgt / 2 + 1);
+    g.textBaseline = 'alphabetic';
+  }
+  const title = (t.title || '').trim(), sub = (t.sub || '').trim();
+  if (!title && !sub) return;
+  if (t.mode === 'center') {
+    const bh = 84 + (sub ? 44 : 0), y0 = H / 2 - bh / 2;
+    const gr = g.createLinearGradient(W * 0.5 - W * 0.36, 0, W * 0.5 + W * 0.36, 0);
+    gr.addColorStop(0, 'rgba(30,27,75,0)'); gr.addColorStop(0.18, 'rgba(30,27,75,.82)');
+    gr.addColorStop(0.82, 'rgba(30,27,75,.82)'); gr.addColorStop(1, 'rgba(30,27,75,0)');
+    g.fillStyle = gr; g.fillRect(0, y0, W, bh);
+    g.fillStyle = '#22d3ee'; g.fillRect(W / 2 - 90, y0 + bh - 6, 180, 4);
+    if (title) {
+      fit(title, 'bold', 52, W * 0.62);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center';
+      g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10;
+      g.fillText(title, W / 2, y0 + 58); g.shadowBlur = 0;
+    }
+    if (sub) {
+      fit(sub, '600', 28, W * 0.6);
+      g.fillStyle = '#a5b4fc'; g.textAlign = 'center'; g.fillText(sub, W / 2, y0 + 100);
+    }
+    g.textAlign = 'left'; return;
+  }
+  const top = t.mode === 'banner';
+  const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : H - barH - (state.ticker ? 66 : 0);
+  const gr = g.createLinearGradient(0, y0, 0, y0 + barH);
+  gr.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
+  gr.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
+  g.fillStyle = gr; g.fillRect(0, y0, W * 0.62, barH);
+  g.fillStyle = '#22d3ee'; g.fillRect(0, top ? 0 : y0, 8, barH);
+  if (title) {
+    fit(title, 'bold', 44, W * 0.56);
+    g.fillStyle = '#ffffff'; g.textAlign = 'left';
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+    g.fillText(title, 36, y0 + (top ? 56 : 62)); g.shadowBlur = 0;
+  }
+  if (sub) {
+    fit(sub, '600', 26, W * 0.56);
+    g.fillStyle = '#7dd3fc'; g.textAlign = 'left'; g.fillText(sub, 36, y0 + (top ? 90 : 100));
+  }
+  g.textBaseline = 'alphabetic';
+}
+
+function paintTicker(tk) {
+  const items = (tk.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!items.length) return;
+  const h = 64, y0 = H - h;
+  const msg = items.join('      \u2022      ');
+  g.save();
+  g.fillStyle = 'rgba(10,10,28,.88)'; g.fillRect(0, y0, W, h);
+  g.fillStyle = '#22d3ee'; g.fillRect(0, y0, W, 3);
+  g.font = F(26, 'bold');
+  const label = 'INFO';
+  const lw = Math.max(96, g.measureText(label).width + 36);
+  g.fillStyle = 'rgba(76,29,149,.95)'; g.fillRect(0, y0 + 3, lw, h - 3);
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, lw / 2, y0 + h / 2 + 1);
+  g.font = F(32, 600); g.textAlign = 'left';
+  const gap = 160;
+  const tw = g.measureText(msg).width + gap;
+  const speed = Number(tk.speed) || 110;
+  const off = (performance.now() / 1000 * speed) % tw;
+  g.beginPath(); g.rect(lw, y0, W - lw, h); g.clip();
+  let x = W - off;
+  while (x < W) { g.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
+  g.restore();
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintLogo(logo) {
+  if (!logo.data) return;
+  if (logoCache.key !== logo.data) {
+    const img = new Image();
+    img.src = logo.data;
+    logoCache = { key: logo.data, img };
+  }
+  const img = logoCache.img;
+  if (!img.complete || !img.width) return;
+  const sc = H / 720;
+  const frac = Math.min(20, Math.max(4, Number(logo.size) || 10)) / 100;
+  const h2 = H * frac;
+  let w2 = h2 * (img.width / img.height);
+  if (w2 > h2 * 3) w2 = h2 * 3;
+  const pad = Math.round(24 * sc);
+  const lift = state.ticker ? Math.round(72 * sc) : 0;
+  let x, y;
+  if (logo.pos === 'bottom-left') { x = pad; y = H - h2 - pad - lift; }
+  else if (logo.pos === 'top-left') { x = pad; y = pad; }
+  else if (logo.pos === 'top-right') { x = W - w2 - pad; y = pad + (state.overlay && state.overlay.live ? Math.round(60 * sc) : 0); }
+  else { x = W - w2 - pad; y = H - h2 - pad - lift; }
+  g.save(); g.globalAlpha = 0.95;
+  g.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+  g.restore();
+}
+
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  const now = Date.now();
+  const stateFresh = state && now - stateTs < 4000;
+  if (stateFresh && state.mode === 'board') {
+    if (state.board) paintBoard(state.board); else drawStandby();
+    if (state.overlay) paintOverlay(state.overlay);
+    if (state.ticker) paintTicker(state.ticker);
+    if (state.logo) paintLogo(state.logo);
+    updateBadge();
+  } else if (stateFresh && state.mode === 'none') {
+    drawStandby(); updateBadge();
+  }
+  /* video mode: JPEG frames keep drawing themselves as they arrive */
+}
+function drawStandby() {
+  g.fillStyle = '#0a0a1c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3f3f6b'; g.font = F(34, 'bold'); g.textAlign = 'center';
+  g.fillText('STANDBY — nothing on program', W / 2, H / 2 - 10);
+  g.font = F(20, 400);
+  g.fillText('The studio laptop is connected', W / 2, H / 2 + 30);
+  g.textAlign = 'left';
+}
+renderLoop();
+setInterval(updateBadge, 1000);
+
+/* State path 1: same-browser channel */
 let ch = null;
 try { ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
 if (ch) ch.onmessage = async (e) => {
   const p = e.data;
+  if (p.type === 'state') { state = p.state; stateTs = Date.now(); updateBadge(); return; }
   if (p.type !== 'frame') return;
   try {
     if (p.blob) drawBitmap(await createImageBitmap(p.blob));
-    else if (p.data) { // legacy studio tab still sending dataURL frames
+    else if (p.data) {
       const img = new Image();
-      img.onload = () => { g.drawImage(img, 0, 0); last = Date.now(); setBadge(true, 'LIVE — studio connected'); };
+      img.onload = () => { g.drawImage(img, 0, 0); frameLast = Date.now(); updateBadge(); };
       img.src = p.data;
     }
   } catch (err) {}
 };
 
-/* Path 2: the local exe bridge — works even when the studio and this page
-   sit on different addresses, or on a second device on the church LAN
-   (open http://<studio-laptop-ip>:8080/display.html there). */
+/* Paths 2/3: the local exe bridge — works across devices on the church LAN */
 const bases = [];
 if (location.origin !== 'http://localhost:8080') bases.push('http://localhost:8080');
 bases.push(location.origin);
-let src = null;
+let frameSrc = null, stateSrc = null;
+async function pollState() {
+  if (!stateSrc) {
+    for (const b of bases) {
+      try {
+        const r = await fetch(b + '/display/state', { cache: 'no-store' });
+        if (r.ok) { const t = await r.text(); if (t.length > 5) { state = JSON.parse(t); stateSrc = b; stateTs = Date.now(); updateBadge(); break; } }
+      } catch (e) {}
+    }
+  } else {
+    try {
+      const r = await fetch(stateSrc + '/display/state', { cache: 'no-store' });
+      if (r.ok) {
+        const t = await r.text();
+        if (t.length > 5) { state = JSON.parse(t); stateTs = Date.now(); updateBadge(); }
+      } else stateSrc = null;
+    } catch (e) { stateSrc = null; }
+  }
+  setTimeout(pollState, stateSrc ? 300 : 2000);
+}
+pollState();
+
 async function poll() {
-  if (!src) {
+  if (!frameSrc) {
     for (const b of bases) {
       try {
         const r = await fetch(b + '/display/frame', { cache: 'no-store' });
-        if (r.ok && (await r.blob()).size > 100) { src = b; break; }
+        if (r.ok && (await r.blob()).size > 100) { frameSrc = b; break; }
       } catch (e) {}
     }
   }
-  if (src) {
+  if (frameSrc) {
     try {
-      const r = await fetch(src + '/display/frame', { cache: 'no-store' });
+      const r = await fetch(frameSrc + '/display/frame', { cache: 'no-store' });
       if (r.ok) {
         const blob = await r.blob();
         if (blob.size > 100) drawBitmap(await createImageBitmap(blob));
-      } else src = null;
-    } catch (e) { src = null; }
+      } else frameSrc = null;
+    } catch (e) { frameSrc = null; }
   }
-  setTimeout(poll, src ? 85 : 1500);
+  setTimeout(poll, frameSrc ? 85 : 1500);
 }
 poll();
 </script>

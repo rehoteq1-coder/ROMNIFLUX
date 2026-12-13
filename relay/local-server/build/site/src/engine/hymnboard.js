@@ -143,6 +143,7 @@ export class HymnBoard {
       g.font = this.fontCss(24, 400);
       g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left';
+      this.lastPaint = { kind: 'hymn', empty: true };
       return;
     }
     const h = this.hymn;
@@ -180,6 +181,7 @@ export class HymnBoard {
     const labelH = blocks.length ? 34 : 0;
     const perBlock = (bodyBot - bodyTop - (blocks.length - 1) * 26) / Math.max(blocks.length, 1);
     let y = bodyTop;
+    const blocksOut = [];
     for (const b of blocks) {
       const s = b.seg;
       const label = s.c ? 'Chorus' : s.s ? 'Tonic sol-fa' : (s.v != null ? `Verse ${s.v}` : '');
@@ -197,6 +199,7 @@ export class HymnBoard {
       const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
       for (const l of wrapped) { g.fillText(l, bx, y); y += size * 1.42; }
       g.textAlign = 'left';
+      blocksOut.push({ label, lines: wrapped, size, color: b.color, align: al });
       y = bodyTop + perBlock + (blocks.length > 1 ? 26 : 0);
       if (blocks.indexOf(b) === 1) y = bodyTop + perBlock + 26;
     }
@@ -207,5 +210,6 @@ export class HymnBoard {
     g.fillText(lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}`, pad, H - 58);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+    this.lastPaint = { kind: 'hymn', empty: false, no: h.n, title, se: h.se || '', blocks: blocksOut, pageLabel: lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}` };
   }
 }

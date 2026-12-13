@@ -20,8 +20,9 @@ const WORKER_SRC = `
   };`;
 
 export class DisplayFeed {
-  constructor(compositor, dbRef) {
+  constructor(compositor, dbRef, getState) {
     this.ch = null; this.timer = null; this.dbRef = dbRef || null;
+    this.getState = getState || null; this._lastState = ''; this.stateURL = null;
     try { this.ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
     this.compositor = compositor;
     this.bridgeURL = null;   // set once a bridge accepts a frame
@@ -44,6 +45,13 @@ export class DisplayFeed {
   _grab() {
     const src = this.compositor.canvas;
     if (!src.width) return;
+    if (this.getState) {
+      try {
+        const st = this.getState();
+        const j = JSON.stringify(st);
+        if (j !== this._lastState) { this._lastState = j; this.sendState(st); }
+      } catch (e) {}
+    }
     if (this.worker) {
       if (this._busy) return;
       createImageBitmap(src).then((bmp) => {
@@ -86,5 +94,25 @@ export class DisplayFeed {
     const payload = { type: 'state', state, ts: Date.now() };
     if (this.ch) { try { this.ch.postMessage(payload); } catch (e) {} }
     if (this.dbRef) this.dbRef.child('display/command').set({ ...state, ts: Date.now() }).catch(() => {});
+    this._bridgeState(state);
+  }
+
+  async _bridgeState(state) {
+    if (this.stateURL) {
+      try { await fetch(this.stateURL, { method: 'POST', body: JSON.stringify(state), headers: { 'Content-Type': 'application/json' } }); return; }
+      catch (e) { this.stateURL = null; }
+    }
+    if (this.bridgeURL) {
+      const u = this.bridgeURL.replace('/display/frame', '/display/state');
+      try { await fetch(u, { method: 'POST', body: JSON.stringify(state), headers: { 'Content-Type': 'application/json' } }); this.stateURL = u; return; } catch (e) {}
+    }
+    const bases = ['display/state', 'http://localhost:8080/display/state'];
+    for (const u of bases) {
+      const url = u.startsWith('http') ? u : new URL(u, location.href).href;
+      try {
+        const r = await fetch(url, { method: 'POST', body: JSON.stringify(state), headers: { 'Content-Type': 'application/json' } });
+        if (r.ok) { this.stateURL = url; return; }
+      } catch (e) {}
+    }
   }
 }
