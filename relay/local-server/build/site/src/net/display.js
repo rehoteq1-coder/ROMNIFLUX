@@ -1,31 +1,90 @@
 /* ROMNIFLUX v3 — Projector display feed.
-   Same-machine tab or second device on the church LAN: program frames go out
-   as low-rate JPEG over BroadcastChannel; control state also mirrors to
-   Firebase so a projector page on another device can follow. */
+   Frames leave the studio on two paths so the projector page connects
+   whichever it can:
+     1. BroadcastChannel — same browser, same address (fastest).
+     2. The local exe bridge — POST /display/frame with CORS open, so the
+        projector page connects even from a different address or a second
+        device on the church LAN (http://<laptop-ip>:8080/display.html).
+   Encoding runs in a worker so the studio's render loop never stalls on
+   the JPEG encode. Control state also mirrors to Firebase. */
+
+const WORKER_SRC = `
+  self.onmessage = async (e) => {
+    const bmp = e.data.bmp;
+    const c = new OffscreenCanvas(1280, 720);
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0, 1280, 720);
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
+    bmp.close();
+    self.postMessage({ blob });
+  };`;
+
 export class DisplayFeed {
   constructor(compositor, dbRef) {
     this.ch = null; this.timer = null; this.dbRef = dbRef || null;
     try { this.ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
     this.compositor = compositor;
+    this.bridgeURL = null;   // set once a bridge accepts a frame
+    this.bridgeTried = 0;    // re-probe at most every 5s when no bridge
+    this._busy = false; this._out2 = null;
+    try {
+      this.worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+      this.worker.onmessage = (e) => { this._busy = false; this._out(e.data.blob); };
+      this.worker.onerror = () => { this.worker = null; this._busy = false; };
+    } catch (e) { this.worker = null; }
   }
 
   start(fps = 10) {
     if (this.timer) return;
-    const out = document.createElement('canvas');
-    out.width = 1280; out.height = 720;
-    const g = out.getContext('2d');
-    this.timer = setInterval(() => {
-      g.drawImage(this.compositor.canvas, 0, 0, out.width, out.height);
-      const payload = { type: 'frame', data: out.toDataURL('image/jpeg', 0.72), ts: Date.now() };
-      if (this.ch) this.ch.postMessage(payload);
-    }, Math.round(1000 / fps));
+    this.timer = setInterval(() => this._grab(), Math.round(1000 / (fps || 10)));
   }
 
   stop() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
 
+  _grab() {
+    const src = this.compositor.canvas;
+    if (!src.width) return;
+    if (this.worker) {
+      if (this._busy) return;
+      createImageBitmap(src).then((bmp) => {
+        this._busy = true;
+        this.worker.postMessage({ bmp }, [bmp]);
+      }).catch(() => {});
+    } else {
+      const out = this._out2 || (this._out2 = document.createElement('canvas'));
+      out.width = 1280; out.height = 720;
+      const g = out.getContext('2d');
+      g.drawImage(src, 0, 0, 1280, 720);
+      out.toBlob((b) => { if (b) this._out(b); }, 'image/jpeg', 0.72);
+    }
+  }
+
+  _out(blob) {
+    const payload = { type: 'frame', blob, ts: Date.now() };
+    if (this.ch) { try { this.ch.postMessage(payload); } catch (e) {} }
+    this._bridge(blob);
+  }
+
+  async _bridge(blob) {
+    if (this.bridgeURL) {
+      try { await fetch(this.bridgeURL, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } }); return; }
+      catch (e) { this.bridgeURL = null; this.bridgeTried = Date.now(); }
+    }
+    if (Date.now() - this.bridgeTried < 5000) return;
+    this.bridgeTried = Date.now();
+    const bases = ['display/frame', 'http://localhost:8080/display/frame'];
+    for (const u of bases) {
+      const url = u.startsWith('http') ? u : new URL(u, location.href).href;
+      try {
+        const r = await fetch(url, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
+        if (r.ok) { this.bridgeURL = url; return; }
+      } catch (e) {}
+    }
+  }
+
   sendState(state) {
     const payload = { type: 'state', state, ts: Date.now() };
-    if (this.ch) this.ch.postMessage(payload);
+    if (this.ch) { try { this.ch.postMessage(payload); } catch (e) {} }
     if (this.dbRef) this.dbRef.child('display/command').set({ ...state, ts: Date.now() }).catch(() => {});
   }
 }

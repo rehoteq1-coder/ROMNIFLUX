@@ -4,27 +4,75 @@
 <meta charset="UTF-8"/>
 <title>ROMNIFLUX Display — projector</title>
 <style>
-  body { margin:0; background:#000; display:grid; place-items:center; min-height:100vh; }
+  body { margin:0; background:#000; display:grid; place-items:center; min-height:100vh; overflow:hidden; }
   canvas { width:100vw; max-height:100vh; object-fit:contain; }
-  #hint { position:fixed; top:8px; left:12px; color:#666; font-family:monospace; font-size:12px; }
+  #badge { position:fixed; top:10px; left:12px; z-index:9; color:#fff; font:12px/1.4 monospace;
+           background:#b91c1c; padding:4px 10px; border-radius:6px; opacity:.92; max-width:92vw; }
+  #badge.live { background:#0f766e; }
 </style>
 </head>
 <body>
 <canvas id="out" width="1280" height="720"></canvas>
-<div id="hint">Waiting for the studio…</div>
-<script>
+<div id="badge">WAITING — open the projector from the studio's "Send program to projector page" button</div>
+<script type="module">
 const g = document.getElementById('out').getContext('2d');
-const hint = document.getElementById('hint');
+const badge = document.getElementById('badge');
+let last = 0, badgeLive = false, badgeText = '';
+function setBadge(live, text) {
+  if (badgeLive === live && badgeText === text) return;
+  badgeLive = live; badgeText = text;
+  badge.classList.toggle('live', live);
+  badge.textContent = text;
+}
+function drawBitmap(bmp) {
+  g.drawImage(bmp, 0, 0);
+  if (bmp.close) bmp.close();
+  last = Date.now();
+  setBadge(true, 'LIVE — studio connected');
+}
+(function watchdog() {
+  if (last && Date.now() - last > 3500) setBadge(false, 'WAITING — studio link lost, keep the studio page open');
+  requestAnimationFrame(watchdog);
+})();
+
+/* Path 1: same-browser channel (studio and this page share an address). */
 let ch = null;
 try { ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
-if (ch) ch.onmessage = e => {
+if (ch) ch.onmessage = async (e) => {
   const p = e.data;
-  if (p.type === 'frame') {
-    const img = new Image();
-    img.onload = () => { g.drawImage(img, 0, 0); hint.style.display = 'none'; };
-    img.src = p.data;
-  } else if (p.type === 'state') { /* reserved for overlay text state */ }
+  if (p.type === 'frame' && p.blob) {
+    try { drawBitmap(await createImageBitmap(p.blob)); } catch (err) {}
+  }
 };
+
+/* Path 2: the local exe bridge — works even when the studio and this page
+   sit on different addresses, or on a second device on the church LAN
+   (open http://<studio-laptop-ip>:8080/display.html there). */
+const bases = [];
+if (location.origin !== 'http://localhost:8080') bases.push('http://localhost:8080');
+bases.push(location.origin);
+let src = null;
+async function poll() {
+  if (!src) {
+    for (const b of bases) {
+      try {
+        const r = await fetch(b + '/display/frame', { cache: 'no-store' });
+        if (r.ok && (await r.blob()).size > 100) { src = b; break; }
+      } catch (e) {}
+    }
+  }
+  if (src) {
+    try {
+      const r = await fetch(src + '/display/frame', { cache: 'no-store' });
+      if (r.ok) {
+        const blob = await r.blob();
+        if (blob.size > 100) drawBitmap(await createImageBitmap(blob));
+      } else src = null;
+    } catch (e) { src = null; }
+  }
+  setTimeout(poll, src ? 130 : 1500);
+}
+poll();
 </script>
 </body>
 </html>

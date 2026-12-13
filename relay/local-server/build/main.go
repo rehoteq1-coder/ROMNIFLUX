@@ -85,8 +85,66 @@ func ioReadAll(r *http.Request) ([]byte, error) {
 	}
 }
 
+// ---- Projector display bridge ----
+// The studio pushes JPEG frames here (CORS open) and any display page - the
+// projector window on this laptop or a second device on the church LAN -
+// pulls them back. This is the path that works when the studio and the
+// display page are NOT on the same address, which BroadcastChannel cannot
+// cover (studio on github.io + display from the exe, or a separate box).
+var (
+	dmu      sync.Mutex
+	dFrame   []byte
+	dStreamN int
+)
+
+func corsOpen(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+}
+
+func storeFrame(b []byte) {
+	dmu.Lock()
+	dFrame = b
+	dStreamN++
+	dmu.Unlock()
+}
+
+func latestFrame() []byte {
+	dmu.Lock()
+	defer dmu.Unlock()
+	return dFrame
+}
+
+func addDisplayRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("OPTIONS /display/frame", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /display/frame", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		b := body(r)
+		if len(b) == 0 {
+			http.Error(w, "bad body", 400)
+			return
+		}
+		storeFrame(b)
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /display/frame", func(w http.ResponseWriter, r *http.Request) {
+		corsOpen(w)
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "no-store")
+		b := latestFrame()
+		w.Write(b)
+	})
+}
+
+
 func sigMux() http.Handler {
 	mux := http.NewServeMux()
+
+	addDisplayRoutes(mux)
 	mux.HandleFunc("POST /signal/{code}/offer", func(w http.ResponseWriter, r *http.Request) {
 		b := body(r)
 		if b == nil {

@@ -20,10 +20,30 @@ export class Compositor {
   }
 
   start() {
-    const loop = () => { this.render(); this._raf = requestAnimationFrame(loop); };
+    /* Adaptive rate: cameras and desktops need every frame, but text boards
+       (hymn / Bible / message) and colour mats stand still, and rendering
+       those at 60fps burned the CPU on modest church laptops. When nothing
+       on air moves, hold ~12fps; recordings and the projector feed stay
+       alive, the laptop stays cool. */
+    const loop = (now) => {
+      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : 80;
+      if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
+      this._raf = requestAnimationFrame(loop);
+    };
     this._raf = requestAnimationFrame(loop);
     // keeps frames flowing (recordings included) when the tab sits in the background
     if (!this._tick) this._tick = setInterval(() => { if (document.hidden) this.render(); }, 1000);
+  }
+
+  /* True when a live moving source (camera, desktop, video file) is on air
+     or sitting in preview. */
+  _hasLive() {
+    for (const id of [this.program, this.preview]) {
+      if (id == null) continue;
+      const e = this.sources.get(id);
+      if (e && e.el instanceof HTMLVideoElement) return true;
+    }
+    return false;
   }
   stop() { if (this._raf) cancelAnimationFrame(this._raf); }
 

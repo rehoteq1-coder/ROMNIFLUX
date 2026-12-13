@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=4';
+import { Compositor } from './engine/compositor.js?v=5';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -8,7 +8,7 @@ import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=9';
 import { MessageBoard } from './engine/messageboard.js?v=3';
 import { CompanionHub } from './net/companion.js?v=2';
-import { DisplayFeed } from './net/display.js';
+import { DisplayFeed } from './net/display.js?v=2';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
