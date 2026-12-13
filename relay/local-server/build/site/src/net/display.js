@@ -34,7 +34,7 @@ export class DisplayFeed {
     } catch (e) { this.worker = null; }
   }
 
-  start(fps = 10) {
+  start(fps = 24) {
     if (this.timer) return;
     this.timer = setInterval(() => this._grab(), Math.round(1000 / (fps || 10)));
   }
