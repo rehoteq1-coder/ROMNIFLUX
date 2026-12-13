@@ -271,6 +271,7 @@ if (ch) ch.onmessage = async (e) => {
   const p = e.data;
   if (p.type === 'state') { state = p.state; stateTs = Date.now(); updateBadge(); return; }
   if (p.type !== 'frame') return;
+  lastBcDraw = Date.now();
   try {
     if (p.blob) drawBitmap(await createImageBitmap(p.blob));
     else if (p.data) {
@@ -285,7 +286,7 @@ if (ch) ch.onmessage = async (e) => {
 const bases = [];
 if (location.origin !== 'http://localhost:8080') bases.push('http://localhost:8080');
 bases.push(location.origin);
-let frameSrc = null, stateSrc = null;
+let frameSrc = null, stateSrc = null, lastBcDraw = 0, lastSeq = 0;
 async function pollState() {
   if (!stateSrc) {
     for (const b of bases) {
@@ -307,25 +308,32 @@ async function pollState() {
 }
 pollState();
 
+/* The exe long-polls: GET /display/frame?seq=N holds until a frame newer
+   than N is stored (max 1s), so a new frame lands the moment it is pushed.
+   Frames from the same-browser channel are always preferred: a bridge frame
+   is only drawn when the channel has been quiet for 300ms, so a slow HTTP
+   frame can never drag a fresh picture backwards. */
 async function poll() {
   if (!frameSrc) {
     for (const b of bases) {
       try {
-        const r = await fetch(b + '/display/frame', { cache: 'no-store' });
+        const r = await fetch(b + '/display/frame?seq=0', { cache: 'no-store' });
         if (r.ok && (await r.blob()).size > 100) { frameSrc = b; break; }
       } catch (e) {}
     }
   }
   if (frameSrc) {
     try {
-      const r = await fetch(frameSrc + '/display/frame', { cache: 'no-store' });
+      const r = await fetch(frameSrc + '/display/frame' + (lastSeq ? '?seq=' + lastSeq : ''), { cache: 'no-store' });
       if (r.ok) {
+        const sq = parseInt(r.headers.get('X-Frame-Seq') || '0', 10);
         const blob = await r.blob();
-        if (blob.size > 100) drawBitmap(await createImageBitmap(blob));
+        if (sq) lastSeq = sq;
+        if (blob.size > 100 && Date.now() - lastBcDraw > 300) drawBitmap(await createImageBitmap(blob));
       } else frameSrc = null;
     } catch (e) { frameSrc = null; }
   }
-  setTimeout(poll, frameSrc ? 85 : 1500);
+  setTimeout(poll, frameSrc ? 10 : 1500);
 }
 poll();
 </script>

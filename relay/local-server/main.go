@@ -28,6 +28,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"path/filepath"
 	"sync"
 	"time"
@@ -95,19 +96,31 @@ var (
 	dmu      sync.Mutex
 	dFrame   []byte
 	dStreamN int
+	dSeq     int64
+	dWake    = make(chan struct{}, 1)
 )
+
+// storeFrame keeps only the newest frame: a late-arriving older frame must
+// never overwrite a newer one, or the picture stutters backwards.
+func storeFrame(b []byte, seq int64) {
+	dmu.Lock()
+	if seq != 0 && dSeq != 0 && seq < dSeq {
+		dmu.Unlock()
+		return
+	}
+	dFrame = b
+	dStreamN++
+	if seq != 0 {
+		dSeq = seq
+	}
+	dmu.Unlock()
+	select { case dWake <- struct{}{}: default: }
+}
 
 func corsOpen(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-}
-
-func storeFrame(b []byte) {
-	dmu.Lock()
-	dFrame = b
-	dStreamN++
-	dmu.Unlock()
 }
 
 var (
@@ -169,14 +182,39 @@ func addDisplayRoutes(mux *http.ServeMux) {
 			http.Error(w, "bad body", 400)
 			return
 		}
-		storeFrame(b)
+		seq, _ := strconv.ParseInt(r.Header.Get("X-Frame-Seq"), 10, 64)
+		storeFrame(b, seq)
 		w.WriteHeader(204)
 	})
+	// GET /display/frame?seq=N long-polls: it holds the request (up to 1s)
+	// until a frame newer than N arrives, then returns it with its seq in
+	// X-Frame-Seq. The display page loops this, so a new frame reaches it
+	// the moment the studio posts one instead of waiting for the next poll.
 	mux.HandleFunc("GET /display/frame", func(w http.ResponseWriter, r *http.Request) {
 		corsOpen(w)
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("Cache-Control", "no-store")
-		b := latestFrame()
+		if since, err := strconv.ParseInt(r.URL.Query().Get("seq"), 10, 64); err == nil && since > 0 {
+			deadline := time.Now().Add(1000 * time.Millisecond)
+			for time.Now().Before(deadline) {
+				dmu.Lock()
+				n := dSeq
+				dmu.Unlock()
+				if n > since {
+					break
+				}
+				select {
+				case <-dWake:
+				case <-time.After(40 * time.Millisecond):
+				}
+			}
+		}
+		dmu.Lock()
+		b, seq := dFrame, dSeq
+		dmu.Unlock()
+		if seq != 0 {
+			w.Header().Set("X-Frame-Seq", strconv.FormatInt(seq, 10))
+		}
 		w.Write(b)
 	})
 }

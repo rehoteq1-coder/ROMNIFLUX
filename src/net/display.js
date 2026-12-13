@@ -14,7 +14,7 @@ const WORKER_SRC = `
     const c = new OffscreenCanvas(1280, 720);
     const g = c.getContext('2d');
     g.drawImage(bmp, 0, 0, 1280, 720);
-    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.65 });
     bmp.close();
     self.postMessage({ blob });
   };`;
@@ -55,16 +55,16 @@ export class DisplayFeed {
     }
     if (this.worker) {
       if (this._busy) return;
+      this._busy = true;                       // one encode in flight, ever
       createImageBitmap(src).then((bmp) => {
-        this._busy = true;
         this.worker.postMessage({ bmp }, [bmp]);
-      }).catch(() => {});
+      }).catch(() => { this._busy = false; });
     } else {
       const out = this._out2 || (this._out2 = document.createElement('canvas'));
       out.width = 1280; out.height = 720;
       const g = out.getContext('2d');
       g.drawImage(src, 0, 0, 1280, 720);
-      out.toBlob((b) => { if (b) this._out(b); }, 'image/jpeg', 0.72);
+      out.toBlob((b) => { if (b) this._out(b); }, 'image/jpeg', 0.65);
     }
   }
 
@@ -75,9 +75,19 @@ export class DisplayFeed {
   }
 
   async _bridge(blob) {
+    // Backpressure: only ONE frame POST in flight at a time. If a frame
+    // arrives while one is travelling, hold only the newest and send it
+    // when the roundtrip finishes — a queue here is where seconds of lag
+    // are born on church WiFi.
+    if (this._postBusy) { this._nextBlob = blob; return; }
     if (this.bridgeURL) {
-      try { await fetch(this.bridgeURL, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } }); return; }
-      catch (e) { this.bridgeURL = null; this.bridgeTried = Date.now(); }
+      this._postBusy = true;
+      try {
+        await fetch(this.bridgeURL, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(blob.ts || Date.now()) } });
+      } catch (e) { this.bridgeURL = null; this.bridgeTried = Date.now(); }
+      this._postBusy = false;
+      if (this._nextBlob) { const nb = this._nextBlob; this._nextBlob = null; this._bridge(nb); }
+      return;
     }
     if (Date.now() - this.bridgeTried < 5000) return;
     this.bridgeTried = Date.now();
@@ -85,8 +95,8 @@ export class DisplayFeed {
     for (const u of bases) {
       const url = u.startsWith('http') ? u : new URL(u, location.href).href;
       try {
-        const r = await fetch(url, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
-        if (r.ok) { this.bridgeURL = url; return; }
+        const r = await fetch(url, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(blob.ts || Date.now()) } });
+        if (r.ok) { this.bridgeURL = url; this._postBusy = false; return; }
       } catch (e) {}
     }
   }

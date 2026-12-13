@@ -8,7 +8,7 @@ import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
 import { CompanionHub } from './net/companion.js?v=2';
-import { DisplayFeed } from './net/display.js?v=5';
+import { DisplayFeed } from './net/display.js?v=6';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
@@ -38,7 +38,7 @@ async function boot() {
     renderSources();
   };
   $('display-start').onclick = () => {
-    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=4`;
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=5`;
     window.open(url, 'romniflux_display', 'width=1280,height=720');
     studio.display.start(24);
     log('projector feed on');
