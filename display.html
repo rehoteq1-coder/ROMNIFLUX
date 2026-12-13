@@ -40,9 +40,15 @@ let ch = null;
 try { ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
 if (ch) ch.onmessage = async (e) => {
   const p = e.data;
-  if (p.type === 'frame' && p.blob) {
-    try { drawBitmap(await createImageBitmap(p.blob)); } catch (err) {}
-  }
+  if (p.type !== 'frame') return;
+  try {
+    if (p.blob) drawBitmap(await createImageBitmap(p.blob));
+    else if (p.data) { // legacy studio tab still sending dataURL frames
+      const img = new Image();
+      img.onload = () => { g.drawImage(img, 0, 0); last = Date.now(); setBadge(true, 'LIVE — studio connected'); };
+      img.src = p.data;
+    }
+  } catch (err) {}
 };
 
 /* Path 2: the local exe bridge — works even when the studio and this page
