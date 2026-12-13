@@ -8,7 +8,7 @@ import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
 import { CompanionHub } from './net/companion.js?v=2';
-import { DisplayFeed } from './net/display.js?v=4';
+import { DisplayFeed } from './net/display.js?v=5';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */

@@ -48,7 +48,8 @@ export class DisplayFeed {
     if (this.getState) {
       try {
         const st = this.getState();
-        const j = JSON.stringify(st);
+        const core = { ...st }; delete core.ts;   // ts changes every grab; hash without it
+        const j = JSON.stringify(core);
         if (j !== this._lastState) { this._lastState = j; this.sendState(st); }
       } catch (e) {}
     }
