@@ -177,31 +177,43 @@ export class HymnBoard {
       if (page.y) blocks.push({ seg: page.y, color: '#ffffff' });
       if (page.e) blocks.push({ seg: page.e, color: '#c9cfe8' });
     }
-    const bodyTop = 150, bodyBot = H - 84;
-    const labelH = blocks.length ? 34 : 0;
-    const perBlock = (bodyBot - bodyTop - (blocks.length - 1) * 26) / Math.max(blocks.length, 1);
+    const bodyTop = 150, bodyBot = H - 84, avail = bodyBot - bodyTop;
+    const gap = blocks.length > 1 ? 26 : 0;
+    /* Two passes: fit each block to its own space, then if the whole page
+       still overflows, shrink everything together so Yoruba and English
+       never overlap. */
+    const layout = blocks.map(b => {
+      const seg = b.seg;
+      const label = seg.c ? 'Chorus' : seg.s ? 'Tonic sol-fa' : (seg.v != null ? `Verse ${seg.v}` : '');
+      const maxBody = avail - (label ? 34 : 0) - gap;
+      const size = this._fit(seg.t.slice(), W - pad * 2, maxBody, 20, Math.round(62 * (this.st.scale || 100) / 100));
+      const wrapped = this._wrap(seg.t.slice(), size, W - pad * 2);
+      return { label, size, wrapped, color: b.color, text: seg.t.slice() };
+    });
+    let needed = layout.reduce((a, m) => a + (m.label ? 34 : 0) + m.wrapped.length * m.size * 1.42, 0) + gap;
+    if (needed > avail) {
+      const f = Math.max(0.5, avail / needed);
+      for (const m of layout) {
+        m.size = Math.max(11, Math.round(m.size * f));
+        m.wrapped = this._wrap(m.text, m.size, W - pad * 2);
+      }
+      needed = layout.reduce((a, m) => a + (m.label ? 34 : 0) + m.wrapped.length * m.size * 1.42, 0) + gap;
+    }
     let y = bodyTop;
     const blocksOut = [];
-    for (const b of blocks) {
-      const s = b.seg;
-      const label = s.c ? 'Chorus' : s.s ? 'Tonic sol-fa' : (s.v != null ? `Verse ${s.v}` : '');
-      let textLines = s.t.slice();
-      if (label) {
+    for (const m of layout) {
+      if (m.label) {
         g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = this.fontCss(22, 700);
-        g.fillText(label, pad, y); y += labelH;
+        g.fillText(m.label, pad, y); y += 34;
       }
-      const maxBody = bodyTop + perBlock - y - 8;
-      const size = this._fit(textLines, W - pad * 2, maxBody, 20, Math.round(62 * (this.st.scale || 100) / 100));
-      const wrapped = this._wrap(textLines, size, W - pad * 2);
-      g.fillStyle = b.color; g.font = this.fontCss(size);
+      g.fillStyle = m.color; g.font = this.fontCss(m.size);
       const al = this.st.align || 'left';
       g.textAlign = al;
       const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
-      for (const l of wrapped) { g.fillText(l, bx, y); y += size * 1.42; }
+      for (const l of m.wrapped) { g.fillText(l, bx, y); y += m.size * 1.42; }
       g.textAlign = 'left';
-      blocksOut.push({ label, lines: wrapped, size, color: b.color, align: al });
-      y = bodyTop + perBlock + (blocks.length > 1 ? 26 : 0);
-      if (blocks.indexOf(b) === 1) y = bodyTop + perBlock + 26;
+      y += gap;
+      blocksOut.push({ label: m.label, lines: m.wrapped, size: m.size, color: m.color, align: al });
     }
     // footer
     const info = this.info();
