@@ -80,8 +80,6 @@ export class MessageBoard {
     g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
-    g.shadowBlur = 0;
-    this.lastPaint = { kind: 'msg', empty: false, lines: wrapped, size, align: al };
     const bodyTop = 130, bodyBot = H - 90;
     const bodyH = bodyBot - bodyTop;
     if (!String(this.text).trim()) {
@@ -105,5 +103,6 @@ export class MessageBoard {
     g.fillStyle = '#ffffff'; g.font = this.fontCss(size);
     for (const l of wrapped) { g.fillText(l, bx, y); y += size * 1.42; }
     g.textAlign = 'left';
+    this.lastPaint = { kind: 'msg', empty: false, lines: wrapped, size, align: al };
   }
 }
