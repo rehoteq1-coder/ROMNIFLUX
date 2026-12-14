@@ -36,6 +36,7 @@ async function boot() {
   studio.display = new DisplayFeed(studio.comp, null, displayState);
   studio.comp.onchange = st => {
     renderSources();
+    refreshHymnPanel(); refreshBiblePanel(); refreshMessagePanel();
   };
   $('display-start').onclick = () => {
     const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=5`;
@@ -483,11 +484,26 @@ if (!LOCAL_MODE) if ('serviceWorker' in navigator) navigator.serviceWorker.regis
 studio.hymnBoards = new Map();   // source id -> { board, hymn, lang }
 let hymnActiveId = null;
 
+/* The text-board panels follow the source the operator is actually working on:
+   the previewed board, else the one on program. Without this, loading several
+   hymns left the panel aimed at whichever was added last, so the Verse buttons
+   stepped a board that was not on air and the projector looked stuck. */
+function boardFollow(map) {
+  try {
+    const st = studio.comp.state();
+    if (map.has(st.preview)) return st.preview;
+    if (map.has(st.program)) return st.program;
+  } catch (e) {}
+  return null;
+}
+
 function refreshHymnPanel() {
+  if (!studio.hymnBoards) return;
   const has = studio.hymnBoards.size > 0;
   $('hymn-panel').style.display = has ? 'block' : 'none';
   $('hymn-panel-h').style.display = has ? 'block' : 'none';
   if (!has) return;
+  const f = boardFollow(studio.hymnBoards); if (f) hymnActiveId = f;
   if (!studio.hymnBoards.has(hymnActiveId)) hymnActiveId = [...studio.hymnBoards.keys()][0];
   const e = studio.hymnBoards.get(hymnActiveId);
   const info = e.board.info();
@@ -563,6 +579,7 @@ function refreshMessagePanel() {
   $('msg-panel').style.display = (msgPanelOpen || has) ? 'block' : 'none';
   $('msg-panel-h').style.display = (msgPanelOpen || has) ? 'block' : 'none';
   if (has) {
+    const fm = boardFollow(studio.messageBoards); if (fm) msgActiveId = fm;
     if (!studio.messageBoards.has(msgActiveId)) msgActiveId = [...studio.messageBoards.keys()][0];
     const e = studio.messageBoards.get(msgActiveId);
     if (document.activeElement !== $('msg-text')) $('msg-text').value = e.text;
@@ -613,9 +630,11 @@ function loadBibles() {
 }
 
 function refreshBiblePanel() {
+  if (!studio.bibleBoards) return;
   const has = studio.bibleBoards.size > 0;
   $('bible-panel').style.display = has ? 'block' : 'none';
   $('bible-panel-h').style.display = has ? 'block' : 'none';
+  const fb = boardFollow(studio.bibleBoards); if (fb) bibleActiveId = fb;
   if (!studio.bibleBoards.has(bibleActiveId)) bibleActiveId = [...studio.bibleBoards.keys()][0];
   const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;
   const langName = e.lang === 'en' ? 'English' : e.lang === 'yo' ? 'Yoruba' : 'Yoruba + English';
