@@ -38,9 +38,23 @@ async function boot() {
     renderSources();
     refreshHymnPanel(); refreshBiblePanel(); refreshMessagePanel();
   };
-  $('display-start').onclick = () => {
+  $('display-start').onclick = async () => {
     const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=5`;
-    window.open(url, 'romniflux_display', 'width=1280,height=720');
+    /* Open first (keeps the click's permission), then if a second screen is
+       attached in Extend mode, move the projector window straight onto it so
+       the church display gets the feed without dragging. Chrome may ask once
+       to "manage windows" — allow it and every later open lands itself. */
+    let win = window.open(url, 'romniflux_display', 'width=1280,height=720');
+    try {
+      if (window.getScreenDetails) {
+        const sd = await window.getScreenDetails();
+        const ext = sd.screens.find(s => !s.isPrimary);
+        if (ext && win && !win.closed) {
+          try { win.moveTo(ext.left + 4, ext.top + 4); win.resizeTo(ext.width - 8, ext.height - 8); } catch (e) {}
+          log('projector window placed on second screen');
+        }
+      }
+    } catch (e) {}
     studio.display.start(24);
     log('projector feed on');
   };
