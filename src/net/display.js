@@ -15,10 +15,14 @@ const HB_SRC = `let iv=null; self.onmessage = (e) => { const d = e.data || {};
 const WORKER_SRC = `
   self.onmessage = async (e) => {
     const bmp = e.data.bmp;
-    const c = new OffscreenCanvas(1280, 720);
+    // Encode at the compositor's own size so a future 1080p canvas flows
+    // straight through, and keep quality high: the projector screen shows
+    // this frame blown up to full size, where 0.65 read visibly soft.
+    const w = bmp.width || 1280, h = bmp.height || 720;
+    const c = new OffscreenCanvas(w, h);
     const g = c.getContext('2d');
-    g.drawImage(bmp, 0, 0, 1280, 720);
-    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.65 });
+    g.drawImage(bmp, 0, 0, w, h);
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
     bmp.close();
     self.postMessage({ blob });
   };`;
@@ -83,10 +87,10 @@ export class DisplayFeed {
       }).catch(() => { this._busy = false; });
     } else {
       const out = this._out2 || (this._out2 = document.createElement('canvas'));
-      out.width = 1280; out.height = 720;
+      out.width = src.width || 1280; out.height = src.height || 720;
       const g = out.getContext('2d');
-      g.drawImage(src, 0, 0, 1280, 720);
-      out.toBlob((b) => { if (b) this._out(b); }, 'image/jpeg', 0.65);
+      g.drawImage(src, 0, 0, out.width, out.height);
+      out.toBlob((b) => { if (b) this._out(b); }, 'image/jpeg', 0.85);
     }
   }
 
