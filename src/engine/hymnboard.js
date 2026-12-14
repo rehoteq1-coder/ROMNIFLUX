@@ -130,12 +130,34 @@ export class HymnBoard {
     }
     return best;
   }
+  _shadowOn() {
+    const bg = this.st && this.st.bg != null ? this.st.bg : 'brand';
+    const a = this.st && this.st.bgAlpha != null ? Number(this.st.bgAlpha) : 100;
+    return bg === 'none' || a < 100;
+  }
+  /* Background modes: 'brand' purple gradient (default), any colour, or
+     'none' = fully transparent, so text floats straight over camera video.
+     bgAlpha clears a solid or brand background for the see-through mix. */
+  _paintBg(g, W, H) {
+    const st = this.st || {};
+    g.clearRect(0, 0, W, H);
+    const a = Math.max(0, Math.min(100, st.bgAlpha != null ? Number(st.bgAlpha) : 100)) / 100;
+    const bg = st.bg != null ? st.bg : 'brand';
+    if (bg === 'none' || a <= 0) return;
+    g.save(); g.globalAlpha = a;
+    if (bg === 'brand') {
+      const grad = g.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
+      g.fillStyle = grad;
+    } else g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+  }
   _paint() {
     const g = this.g, W = this.canvas.width, H = this.canvas.height;
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
-    g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
+    this._paintBg(g, W, H);
+    if (!this._shadowOn()) { g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4); }
+    if (this._shadowOn()) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8; }
     g.textBaseline = 'top';
     if (!this.hymn) {
       g.fillStyle = '#9ba3bc'; g.font = this.fontCss(42);
@@ -222,6 +244,7 @@ export class HymnBoard {
     g.fillText(lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}`, pad, H - 58);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+    g.shadowBlur = 0;
     this.lastPaint = { kind: 'hymn', empty: false, no: h.n, title, se: h.se || '', blocks: blocksOut, pageLabel: lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}` };
   }
 }

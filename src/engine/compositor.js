@@ -17,6 +17,7 @@ export class Compositor {
     this.onchange = null;
     this.onframe = null;
     this.text = null;   // on-air text: {title, sub, mode, live}
+    this.overlay = null;   // floating source over program (hymn/bible/message over video)
     this._raf = null;
     this._tick = null;
     this._hb = null;
@@ -92,6 +93,15 @@ export class Compositor {
 
   setProgram(id) { if (this.sources.has(id)) { this.program = id; this._emit(); } }
   setPreview(id) { if (this.sources.has(id)) { this.preview = id; this._emit(); } }
+
+  /* Overlay slot: one source floats on top of the program picture. A text
+     board with a transparent or half-clear background gives hymn/Bible text
+     over the live camera, OBS-style. The overlay ignores transitions. */
+  setOverlay(id) {
+    if (id != null && !this.sources.has(id)) return;
+    this.overlay = id == null ? null : id;
+    this._emit(); this.render();
+  }
 
   setTransitionMode(mode, durationMs) {
     this.transition.mode = mode;
@@ -264,6 +274,8 @@ export class Compositor {
 
   render() {
     this._renderFrame();
+    const ov = this.overlay != null ? this.sources.get(this.overlay) : null;
+    if (ov && ov.el) this._drawSource(this.ctx, ov, 1, null);
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
@@ -365,6 +377,7 @@ export class Compositor {
     return {
       program: this.program, preview: this.preview,
       sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient })),
+      overlay: this.overlay,
       transition: { ...this.transition }
     };
   }

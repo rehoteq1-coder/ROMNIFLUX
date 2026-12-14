@@ -137,15 +137,33 @@ function wireStyle(kind, fontId, sizeId, valId, attr, panelId) {
   rng.oninput = () => { val.textContent = rng.value; applyStyle(kind, { scale: Number(rng.value) }); };
 }
 
+/* Board background (colour / transparency) shared wiring, like wireStyle. */
+function wireBoardBg(kind, selId, colId, rngId, valId) {
+  const sel = $(selId), col = $(colId), rng = $(rngId), val = $(valId);
+  const st = boardStyle(kind);
+  const mode = st.bg === 'none' ? 'none' : (st.bg && st.bg !== 'brand' ? 'solid' : 'brand');
+  sel.value = mode;
+  col.value = (st.bg && st.bg !== 'brand' && st.bg !== 'none') ? st.bg : (st.bgColor || '#1e1b4b');
+  rng.value = st.bgAlpha != null ? st.bgAlpha : 100; val.textContent = rng.value;
+  const apply = () => {
+    const patch = { bgColor: col.value, bgAlpha: Number(rng.value) };
+    patch.bg = sel.value === 'brand' ? 'brand' : sel.value === 'none' ? 'none' : col.value;
+    val.textContent = rng.value;
+    applyStyle(kind, patch);
+  };
+  sel.onchange = apply; col.oninput = apply; rng.oninput = apply;
+}
+
 function renderSources() {
   const st = studio.comp.state();
   $('source-list').innerHTML = st.sources.map(s => `
-    <div class="source-row ${s.id === st.program ? 'on-program' : ''}" data-id="${s.id}">
+    <div class="source-row ${s.id === st.program ? 'on-program' : ''} ${s.id === st.overlay ? 'on-overlay' : ''}" data-id="${s.id}">
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
+        <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
@@ -164,6 +182,7 @@ $('source-list').addEventListener('click', e => {
   const id = Number(b.dataset.id);
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
+  if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); }
 });
@@ -626,6 +645,9 @@ $('msg-add').onclick = () => {
 wireStyle('hymn', 'hymn-font', 'hymn-size', 'hymn-size-val', 'h', 'hymn-panel');
 wireStyle('bible', 'bible-font', 'bible-size', 'bible-size-val', 'b', 'bible-panel');
 wireStyle('message', 'msg-font', 'msg-size', 'msg-size-val', 'm', 'msg-panel');
+wireBoardBg('hymn', 'hymn-bg', 'hymn-bgcolor', 'hymn-bgalpha', 'hymn-bgalpha-val');
+wireBoardBg('bible', 'bible-bg', 'bible-bgcolor', 'bible-bgalpha', 'bible-bgalpha-val');
+wireBoardBg('message', 'msg-bg', 'msg-bgcolor', 'msg-bgalpha', 'msg-bgalpha-val');
 /* Bible display: bundled KJV (English) + Yoruba Bible as a canvas source.
    Book + chapter (optionally a verse range) lands on the purple board,
    packed into pages that fit the screen. */

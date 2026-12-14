@@ -28,6 +28,7 @@
   select, input[type=text], input[type=range] { width:100%; background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px; }
   .source-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; }
   .source-row.on-program { border-color:var(--cyan); }
+  .source-row.on-overlay { border-color:#22d3ee; box-shadow:inset 0 0 0 1px #22d3ee; }
   .src-actions { display:flex; gap:4px; }
   .src-actions button { padding:4px 8px; font-size:11px; }
   .src-thumb { width:96px; height:54px; border-radius:6px; border:1px solid var(--rim); background:#101318; flex-shrink:0; }
@@ -111,6 +112,20 @@
         <button data-halign="center">Centre</button>
         <button data-halign="right">Right</button>
       </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Background</span>
+        <select id="hymn-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+        </select>
+        <input type="color" id="hymn-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="hymn-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="hymn-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
     </div>
     <div class="panel-h" id="bible-panel-h" style="display:none">Bible display</div>
     <div id="bible-panel" style="display:none">
@@ -143,6 +158,20 @@
         <button data-balign="center">Centre</button>
         <button data-balign="right">Right</button>
       </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Background</span>
+        <select id="bible-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+        </select>
+        <input type="color" id="bible-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="bible-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="bible-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
     </div>
     <div class="panel-h" id="msg-panel-h" style="display:none">Special message</div>
     <div id="msg-panel" style="display:none">
@@ -163,6 +192,20 @@
         <button data-malign="left">Left</button>
         <button data-malign="center">Centre</button>
         <button data-malign="right">Right</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Background</span>
+        <select id="msg-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+        </select>
+        <input type="color" id="msg-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="msg-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="msg-bgalpha-val" class="muted" style="font-size:11px">100</span>
       </div>
       <div class="muted" style="font-size:11px; margin-top:6px">Editing here updates the message on air live.</div>
     </div>
