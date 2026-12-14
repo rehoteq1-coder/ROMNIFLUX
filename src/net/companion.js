@@ -85,6 +85,12 @@ export class CompanionHub {
       this.peers.set(code, entry);
       orientRef.on('value', s => { entry.orient = s.val() || entry.orient; });
       pc.ontrack = e => {
+        if (e.track.kind === 'video') {
+          // live-feed mode: hold the receive buffer at its floor so the picture
+          // rides as fresh as the link allows instead of banking seconds
+          const rx = e.receiver;
+          if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
+        }
         if (e.track.kind !== 'video') {
           if (entry.mix) { try { entry.mix.addTrack(e.track); this.onAudio(code, e.track); } catch (err) {} }
           else { (entry.audioWait = entry.audioWait || []).push(e.track); }
@@ -162,6 +168,9 @@ export class CompanionHub {
         this.peers.set(code, entry);
         pc.ontrack = ev => {
           if (ev.track.kind === 'video') {
+            // same floor for LAN pairing
+            const rx = ev.receiver;
+            if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
             entry.mix = new MediaStream([ev.track]);
             const p = this.peers.get(code);
             if (!p || !p.started) { if (p) p.started = true; this.onStream(code, entry.mix, offer.device || 'Phone'); }

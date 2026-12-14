@@ -99,6 +99,19 @@ async function ensureMedia() {
   status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
 }
 
+/* Under WiFi pressure the sender's default would rather stall (delay grows)
+   than drop detail; a live camera wants the opposite: keep the frame rate,
+   soften the picture. */
+async function tuneSender() {
+  try { videoTrack.contentHint = 'motion'; } catch (e) {}
+  const vs = (pc && pc.getSenders) ? pc.getSenders().find(s => s.track === videoTrack) : null;
+  if (vs && vs.getParameters) {
+    const p = vs.getParameters();
+    p.degradationPreference = 'maintain-framerate';
+    try { await vs.setParameters(p); } catch (e) {}
+  }
+}
+
 function publishOrient() {
   if (!code) return;
   const t = (screen.orientation && screen.orientation.type) || 'unknown';
@@ -158,6 +171,7 @@ async function pairFirebase() {
   pc.onicecandidate = e => { if (e.candidate) base.child('companion_ice').push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'connected') tuneSender();
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') {
       setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
@@ -195,6 +209,7 @@ async function pairLocal() {
   pc.onicecandidate = e => { if (e.candidate) fetch(`/signal/${code}/companion_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {}); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'connected') tuneSender();
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
   };
