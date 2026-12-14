@@ -2,6 +2,10 @@
    Canvas 2D frame engine. Sources render per-frame; program/preview buses
    mix with cut, dissolve, wipe and a manual T-bar. Output never goes black:
    a dropped source keeps its last good frame until replaced. */
+const HB_SRC = `let iv=null; self.onmessage = (e) => { const d = e.data || {};
+  if (d.stop) { if (iv) clearInterval(iv); iv = null; return; }
+  const ms = d.ms || 40; if (iv) clearInterval(iv); iv = setInterval(() => postMessage(0), ms); };`;
+
 export class Compositor {
   constructor(canvas) {
     this.canvas = canvas;
@@ -15,6 +19,7 @@ export class Compositor {
     this.text = null;   // on-air text: {title, sub, mode, live}
     this._raf = null;
     this._tick = null;
+    this._hb = null;
     this._transStarted = 0;
     this.frames = 0;
   }
@@ -31,8 +36,21 @@ export class Compositor {
       this._raf = requestAnimationFrame(loop);
     };
     this._raf = requestAnimationFrame(loop);
-    // keeps frames flowing (recordings included) when the tab sits in the background
-    if (!this._tick) this._tick = setInterval(() => { if (document.hidden) this.render(); }, 1000);
+    // keeps frames flowing (recordings included) when the tab sits in the
+    // background. Browsers clamp a hidden tab's own timers to one tick a
+    // second, which turned this fallback into a 1fps slideshow on the
+    // projector whenever the display window sat fullscreen in front of the
+    // studio. A worker's timer is never throttled, so the heartbeat below
+    // keeps the real rate while hidden.
+    if (!this._hb) {
+      try {
+        this._hb = new Worker(URL.createObjectURL(new Blob([HB_SRC], { type: 'text/javascript' })));
+        this._hb.onmessage = () => { if (document.hidden) this.render(); };
+        this._hb.postMessage({ ms: 40 });
+      } catch (e) {
+        if (!this._tick) this._tick = setInterval(() => { if (document.hidden) this.render(); }, 1000);
+      }
+    }
   }
 
   /* True when a live moving source (camera, desktop, video file) is on air

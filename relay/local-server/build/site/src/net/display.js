@@ -8,6 +8,10 @@
    Encoding runs in a worker so the studio's render loop never stalls on
    the JPEG encode. Control state also mirrors to Firebase. */
 
+const HB_SRC = `let iv=null; self.onmessage = (e) => { const d = e.data || {};
+  if (d.stop) { if (iv) clearInterval(iv); iv = null; return; }
+  const ms = d.ms || 40; if (iv) clearInterval(iv); iv = setInterval(() => postMessage(0), ms); };`;
+
 const WORKER_SRC = `
   self.onmessage = async (e) => {
     const bmp = e.data.bmp;
@@ -27,7 +31,7 @@ export class DisplayFeed {
     this.compositor = compositor;
     this.bridgeURL = null;   // set once a bridge accepts a frame
     this.bridgeTried = 0;    // re-probe at most every 5s when no bridge
-    this._busy = false; this._out2 = null;
+    this._busy = false; this._out2 = null; this._hb = null; this._ms = 40;
     try {
       this.worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
       this.worker.onmessage = (e) => { this._busy = false; this._out(e.data.blob); };
@@ -36,11 +40,29 @@ export class DisplayFeed {
   }
 
   start(fps = 24) {
-    if (this.timer) return;
-    this.timer = setInterval(() => this._grab(), Math.round(1000 / (fps || 10)));
+    /* Driven by a WORKER heartbeat, not a page timer: browsers clamp a hidden
+       tab's timers to one tick a second, and the projector window sits in
+       front of the studio almost always — that clamp is what made the feed a
+       1-frame-per-second slideshow. A dedicated worker's timer is never
+       throttled, and its message lands here as a regular task that runs at
+       full rate even while the tab is hidden. */
+    this._ms = Math.round(1000 / (fps || 10));
+    if (this._hb) { try { this._hb.postMessage({ ms: this._ms }); } catch (e) {} return; }
+    try {
+      this._hb = new Worker(URL.createObjectURL(new Blob([HB_SRC], { type: 'text/javascript' })));
+      this._hb.onmessage = () => this._grab();
+      this._hb.postMessage({ ms: this._ms });
+    } catch (e) {
+      this._hb = null;
+      if (this.timer) return;
+      this.timer = setInterval(() => this._grab(), this._ms);   // rare fallback
+    }
   }
 
-  stop() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+  stop() {
+    if (this._hb) { try { this._hb.postMessage({ stop: true }); } catch (e) {} }
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  }
 
   _grab() {
     const src = this.compositor.canvas;
