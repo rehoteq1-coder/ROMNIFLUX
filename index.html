@@ -92,6 +92,7 @@
       <button id="add-message">+ Message</button>
       <button id="add-countdown">+ Countdown</button>
       <button id="add-third">+ Lower third</button>
+      <button id="add-stinger">+ Stinger</button>
       <input type="file" id="add-file" accept="video/*,audio/*"/>
     </div>
     <div class="panel-h">Colour mats</div>
@@ -226,6 +227,31 @@
       </div>
       <div class="muted" style="font-size:11px; margin-top:6px">Editing here updates the message on air live.</div>
     </div>
+    <div class="panel-h" id="st-panel-h" style="display:none">Stinger (intro card)</div>
+    <div id="st-panel" style="display:none">
+      <input type="text" id="st-title" placeholder="Big line e.g. SUNDAY SERVICE" style="width:100%">
+      <input type="text" id="st-sub" placeholder="Sub-line e.g. Rehoteq Chapel · 9am" style="margin-top:6px; width:100%">
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="st-mode" style="flex:1" title="Animation mode">
+          <option value="wipe">Wipe</option>
+          <option value="fade">Fade up</option>
+          <option value="slide">Slide up</option>
+        </select>
+        <select id="st-hold" style="flex:1" title="How long it holds">
+          <option value="3s">Hold 3s</option>
+          <option value="5s" selected>Hold 5s</option>
+          <option value="8s">Hold 8s</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="st-font" style="flex:1" title="Font"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button id="st-play" style="flex:1">Play now</button>
+        <button id="st-stop" style="flex:1">Stop</button>
+      </div>
+      <div class="muted" id="st-now" style="font-size:11px; margin-top:6px"></div>
+    </div>
     <div class="panel-h" id="lt-panel-h" style="display:none">Lower third</div>
     <div id="lt-panel" style="display:none">
       <input type="text" id="lt-name" placeholder="Name on the plate" style="width:100%">
@@ -357,7 +383,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=29"></script>
+<script type="module" src="src/main.js?v=30"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

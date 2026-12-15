@@ -9,6 +9,7 @@ import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=1';
+import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
 
@@ -191,7 +192,8 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
     if (studio.thirdBoards && studio.thirdBoards.has(id)) { studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
-    studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); refreshThirdPanel(); }
+    if (studio.stingerBoards && studio.stingerBoards.has(id)) { studio.stingerBoards.get(id).board.stop(); studio.stingerBoards.delete(id); if (stingerActiveId === id) stingerActiveId = [...studio.stingerBoards.keys()][0] || null; }
+    studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); refreshThirdPanel(); refreshStingerPanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -465,7 +467,7 @@ $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
    pins any look. Boards, ticker, title bar and the studio chrome all follow. */
 function repaintBoards() {
   const repaint = (map) => { if (map) for (const [, e] of map) { if (e.board && e.board._paint) e.board._paint(); } };
-  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards); repaint(studio.countBoards); repaint(studio.thirdBoards);
+  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards); repaint(studio.countBoards); repaint(studio.thirdBoards); repaint(studio.stingerBoards);
 }
 function applySeason(quiet) {
   const c = Season.cur();
@@ -803,6 +805,53 @@ function ltWire() {
     e.board.hide(); log('lower third hidden'); $('lt-now').textContent = 'hidden';
   };
 }
+
+/* Stinger: full-screen animated intro card that plays ONCE over the program
+   picture and clears itself. Wipe / Fade / Slide, hold length, font: dropdowns. */
+studio.stingerBoards = new Map();
+let stingerActiveId = null;
+function addStingerSource() {
+  const canvas = document.createElement('canvas');
+  const board = new StingerBoard(canvas);
+  const id = addSourceStream({ label: 'Stinger', type: 'stinger', el: canvas, stream: null });
+  studio.stingerBoards.set(id, { board });
+  stingerActiveId = id;
+  refreshStingerPanel();
+  log('stinger added: type the lines, put it OVER the program, then Play now');
+  return id;
+}
+(function fillStingerPanel() {
+  const f = $('st-font');
+  ['Segoe UI', 'Verdana', 'Arial', 'Georgia', 'Trebuchet MS'].forEach(x => f.insertAdjacentHTML('beforeend', `<option>${x}</option>`));
+})();
+function refreshStingerPanel() {
+  const has = studio.stingerBoards && studio.stingerBoards.size > 0;
+  $('st-panel').style.display = has ? 'block' : 'none';
+  $('st-panel-h').style.display = has ? 'block' : 'none';
+}
+function stApply() {
+  const e = studio.stingerBoards.get(stingerActiveId); if (!e) return;
+  e.board.style({ mode: $('st-mode').value, hold: $('st-hold').value, font: $('st-font').value });
+  e.board.set($('st-title').value, $('st-sub').value);
+  $('st-now').textContent = e.board.run ? 'playing' : 'ready (hidden)';
+}
+function stWire() {
+  ['st-mode', 'st-hold', 'st-font', 'st-title', 'st-sub'].forEach(k => $(k).addEventListener('input', stApply));
+  ['st-mode', 'st-hold', 'st-font'].forEach(k => $(k).addEventListener('change', stApply));
+  $('st-play').onclick = () => {
+    const e = studio.stingerBoards.get(stingerActiveId); if (!e) return;
+    if (!String($('st-title').value).trim()) { log('type the big line first'); return; }
+    stApply();
+    if (e.board.start()) { log('stinger playing: ' + e.board.st.title); const tick = setInterval(() => { if (!e.board.run) { clearInterval(tick); stApply(); } else { $('st-now').textContent = 'playing'; } }, 400); }
+  };
+  $('st-stop').onclick = () => {
+    const e = studio.stingerBoards.get(stingerActiveId); if (!e) return;
+    e.board.stop(); stApply(); log('stinger stopped');
+  };
+}
+$('add-stinger').onclick = addStingerSource;
+stWire();
+
 $('add-third').onclick = addLowerThirdSource;
 ltWire();
 
