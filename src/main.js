@@ -7,7 +7,7 @@ import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboar
 import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
-import { CountdownBoard } from './engine/countboard.js';
+import { CountdownBoard } from './engine/countboard.js?v=2';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
 
