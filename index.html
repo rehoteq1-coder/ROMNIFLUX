@@ -35,8 +35,10 @@
   .source-row { flex-wrap:wrap; }
   #edit-text { width:100%; background:#0d1020; color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:10px; font:500 13px/1.5 'Segoe UI', system-ui, sans-serif; resize:vertical; }
   .swatch { width:34px; height:34px; border-radius:8px; border:1px solid var(--rim); display:inline-block; margin:2px; cursor:pointer; }
-  .meter { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; margin-top:4px; }
-  .meter > i { display:block; height:100%; width:0; background:var(--cyan); }
+  .meter { position:relative; height:10px; border-radius:3px; overflow:hidden; margin-top:4px; background:linear-gradient(90deg,#16a34a 0%,#22c55e 55%,#eab308 72%,#ef4444 88%); }
+  .meter > i { position:absolute; right:0; top:0; bottom:0; width:100%; background:var(--bg); }
+  .meter > b { position:absolute; top:0; bottom:0; width:2px; left:0; background:rgba(255,255,255,.9); }
+  .source-row button.muted-on { color:#f87171; border-color:#f87171; }
   .code-big { font-size:28px; font-weight:800; color:var(--cyan); letter-spacing:6px; }
   #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
   .bus { display:flex; gap:8px; align-items:center; padding:10px 18px; background:var(--surface); border-top:1px solid var(--rim); }
@@ -231,7 +233,13 @@
     <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
     <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
     <div class="panel-h">Audio</div>
-    <div class="muted" style="font-size:12px;">Per-source faders appear under each source; meters show live levels.</div>
+    <label class="muted" style="font-size:12px; display:block;">Master <span id="master-v">90</span>%</label>
+    <input type="range" id="master-fader" min="0" max="100" value="90" style="width:100%"/>
+    <div class="meter" data-meter="master"><b data-peak="master"></b><i></i></div>
+    <div class="muted" style="font-size:12px;">Each source row has its own sound bar, fader and M (mute) button.</div>
+    <div class="panel-h">Graphs</div>
+    <canvas id="stats-graph" width="268" height="100" style="width:100%; border-radius:6px; background:#0d1020;"></canvas>
+    <div class="muted" id="stats-line" style="font-size:11px;">fps — · send —</div>
     <div class="panel-h">Broadcast</div>
     <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
     <div id="dest-list" style="margin-top:6px;"></div>

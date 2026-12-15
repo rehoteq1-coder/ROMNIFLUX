@@ -165,10 +165,11 @@ function renderSources() {
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
+        <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
       <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
-      <span class="meter" data-meter="${s.id}"><i></i></span>
+      <span class="meter" data-meter="${s.id}"><b data-peak="${s.id}"></b><i></i></span>
     </div>`).join('') || '<div class="muted">No sources yet. Add a camera, colour mat or file.</div>';
 }
 
@@ -183,6 +184,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
   if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
+  if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); }
 });
@@ -208,14 +210,78 @@ function meterLoop() {
     st.sources.forEach(s => {
       const lv = studio.audio.level(s.id);
       const bar = document.querySelector(`[data-meter="${s.id}"]`);
-      if (bar && lv != null) bar.style.width = `${Math.round(lv * 100)}%`;
+      if (bar && lv != null) {
+        bar.querySelector('i').style.width = `${100 - Math.round(lv * 100)}%`;
+        const pk = bar.querySelector('b');
+        if (pk) pk.style.left = `${Math.round(studio.audio.peak(s.id) * 100)}%`;
+      }
     });
+    const mbar = document.querySelector('[data-meter="master"]');
+    const ml = studio.audio.masterLevel();
+    if (mbar && ml != null) {
+      mbar.querySelector('i').style.width = `${100 - Math.round(ml * 100)}%`;
+      const pk = mbar.querySelector('b');
+      if (pk) pk.style.left = `${Math.round(studio.audio.masterPeakLevel() * 100)}%`;
+    }
   }, 150);
+  statsLoop();
+}
+
+/* Graphs: program fps and outgoing send rate, one sample a second, 90 s of history */
+const statsSamples = [];
+let statsLast = null;
+function statsLoop() {
+  statsLast = { frames: studio.comp.frames, bytes: 0, t: performance.now() };
+  setInterval(async () => {
+    if (statsLast == null) return;
+    const now = performance.now();
+    const dt = (now - statsLast.t) / 1000;
+    if (dt <= 0) return;
+    let bytes = 0;
+    try {
+      if (studio.live && studio.live.pc) {
+        const rep = await studio.live.pc.getStats();
+        rep.forEach(r => { if (r.type === 'outbound-rtp' && r.bytesSent != null) bytes += r.bytesSent; });
+      }
+    } catch (e) {}
+    const fps = Math.max(0, (studio.comp.frames - statsLast.frames) / dt);
+    const kbps = Math.max(0, ((bytes - statsLast.bytes) * 8) / dt / 1000);
+    statsSamples.push({ fps, kbps }); if (statsSamples.length > 90) statsSamples.shift();
+    statsLast = { frames: studio.comp.frames, bytes, t: now };
+    drawStats();
+  }, 1000);
+}
+function drawStats() {
+  const cv = $('stats-graph'); if (!cv) return;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const pad = 4;
+  const top = (arr) => arr.length ? Math.max(...arr) : 0;
+  const fpsMax = Math.max(45, Math.ceil(top(statsSamples.map(s => s.fps)) / 10) * 10);
+  const kMax = Math.max(1200, Math.ceil(top(statsSamples.map(s => s.kbps)) * 1.2 / 500) * 500);
+  g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { const y = (H - pad * 2) * i / 4 + pad; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const line = (key, max, colour) => {
+    if (statsSamples.length < 2) return;
+    g.strokeStyle = colour; g.lineWidth = 2; g.beginPath();
+    statsSamples.forEach((s, i) => {
+      const x = pad + (W - pad * 2) * i / (statsSamples.length - 1);
+      const y = H - pad - (H - pad * 2) * Math.min(1, s[key] / max);
+      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    });
+    g.stroke();
+  };
+  line('fps', fpsMax, '#22d3ee');
+  line('kbps', kMax, '#a78bfa');
+  const last = statsSamples[statsSamples.length - 1];
+  const el = $('stats-line');
+  if (el) el.textContent = `fps ${last.fps.toFixed(0)} · send ${last.kbps >= 1000 ? (last.kbps / 1000).toFixed(1) + ' Mbps' : Math.round(last.kbps) + ' kbps'}`;
 }
 $('source-list').addEventListener('input', e => {
   const row = e.target.closest('.source-row'); if (!row || e.target.dataset.gain == null) return;
   studio.audio.setGain(Number(row.dataset.id), Number(e.target.value) / 100);
 });
+$('master-fader').oninput = e => { studio.audio.setMaster(Number(e.target.value) / 100); $('master-v').textContent = e.target.value; };
 
 /* Companion slots: one code (and one QR) per phone camera, up to 4 */
 const SLOT_KEY = 'romniflux.slots';
