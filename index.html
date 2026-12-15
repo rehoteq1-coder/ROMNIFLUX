@@ -326,8 +326,22 @@
     <div class="panel-h">Broadcast</div>
     <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
     <div id="dest-list" style="margin-top:6px;"></div>
+    <select id="dest-platform" style="margin-top:6px; width:100%" title="Pick your streaming platform, or Custom RTMP for any other server">
+      <option value="custom">Custom RTMP server</option>
+      <option value="youtube">YouTube</option>
+      <option value="facebook">Facebook Live</option>
+      <option value="twitch">Twitch</option>
+      <option value="tiktok">TikTok</option>
+    </select>
     <input type="text" id="dest-name" placeholder="Name e.g. YouTube" style="margin-top:6px;"/>
-    <input type="text" id="dest-url" placeholder="rtmp://server/path/stream-key" style="margin-top:6px;"/>
+    <div id="dest-manual">
+      <input type="text" id="dest-url" placeholder="rtmp://server/path/stream-key" style="margin-top:6px;"/>
+    </div>
+    <div id="dest-guided" style="display:none">
+      <input type="text" id="dest-server" placeholder="Server URL" style="margin-top:6px; font-size:11px;"/>
+      <input type="text" id="dest-key" placeholder="Stream key — paste from the platform page" style="margin-top:6px;"/>
+      <button id="dest-keypage" style="margin-top:6px; width:100%">Get stream key ↗</button>
+    </div>
     <div style="display:flex; gap:6px; margin-top:6px;">
       <button id="dest-add">Add</button>
       <button id="relay-pack">Download relay list</button>
@@ -383,7 +397,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=30"></script>
+<script type="module" src="src/main.js?v=31"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

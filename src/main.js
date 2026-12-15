@@ -548,12 +548,51 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
 }
 
 function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }
+
+/* Platform-guided destination setup, the OBS way adapted for the web:
+   pick the platform in a dropdown, the server URL fills itself, the
+   Get stream key button opens the exact platform page where the key
+   lives, paste the key, Add builds the full RTMP(S) URL. */
+const PLATFORMS = {
+  youtube:  { label: 'YouTube',       server: 'rtmp://a.rtmp.youtube.com/live2/',  keypage: 'https://www.youtube.com/live_dashboard' },
+  facebook: { label: 'Facebook Live', server: 'rtmps://live-api-s.facebook.com:443/rtmp/', keypage: 'https://www.facebook.com/live/producer' },
+  twitch:   { label: 'Twitch',        server: 'rtmp://live.twitch.tv/app/',        keypage: 'https://dashboard.twitch.tv/settings/stream' },
+  tiktok:   { label: 'TikTok',        server: '',                                  keypage: 'https://livecenter.tiktok.com/producer' },
+};
+function destPlatformSync() {
+  const p = $('dest-platform').value;
+  const guided = p !== 'custom';
+  $('dest-manual').style.display = guided ? 'none' : 'block';
+  $('dest-guided').style.display = guided ? 'block' : 'none';
+  if (guided) {
+    const d = PLATFORMS[p];
+    $('dest-server').value = d.server;
+    $('dest-server').placeholder = d.server ? 'Server URL' : 'Paste the server URL the TikTok page shows';
+    if (!$('dest-name').value.trim()) $('dest-name').value = d.label;
+    $('dest-keypage').dataset.url = d.keypage;
+    $('dest-keypage').textContent = 'Get stream key ↗ (' + d.label + ')';
+  }
+}
+$('dest-platform').onchange = destPlatformSync;
+$('dest-keypage').onclick = () => { if ($('dest-keypage').dataset.url) window.open($('dest-keypage').dataset.url, '_blank'); };
+destPlatformSync();
+
 $('dest-add').onclick = () => {
-  const name = $('dest-name').value.trim(), url = $('dest-url').value.trim();
+  const p = $('dest-platform').value;
+  const name = $('dest-name').value.trim();
+  let url;
+  if (p === 'custom') {
+    url = $('dest-url').value.trim();
+  } else {
+    const s = $('dest-server').value.trim(), k = $('dest-key').value.trim();
+    if (!s || !k) { log('destination needs the server URL and the stream key'); return; }
+    url = (s.endsWith('/') ? s : s + '/') + k;
+  }
   if (!url) { log('destination needs an rtmp URL'); return; }
   studio.dests.push({ id: Date.now(), name: name || 'Destination', url });
   saveDests();
-  $('dest-name').value = ''; $('dest-url').value = '';
+  $('dest-name').value = ''; $('dest-url').value = ''; $('dest-key').value = '';
+  if (p !== 'custom') destPlatformSync();
   log('destination added: ' + (name || 'Destination'));
 };
 $('dest-list').addEventListener('click', e => {
