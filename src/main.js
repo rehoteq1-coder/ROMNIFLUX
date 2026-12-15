@@ -764,6 +764,7 @@ function cdRefreshNow() {
   $('cd-now').textContent =
     b.running === 'down' ? ('ticking · ' + b.fmt(b.leftMs()) + ' left') :
     b.running === 'up' ? ('live · ' + b.fmt(Date.now() - b.base) + ' on') :
+    b.frozen === 0 ? 'finished · shows 00:00:00' :
     b.frozen != null ? ('stopped · shows ' + b.fmt(b.frozen)) : 'not started';
 }
 $('cd-mode').onchange = () => { $('cd-dur-row').style.display = $('cd-mode').value === 'up' ? 'none' : 'flex'; };

@@ -51,7 +51,7 @@ export class CountdownBoard {
     this.timer = setInterval(() => {
       if (this.running == null) { clearInterval(this.timer); this.timer = null; return; }
       if (this.running === 'down' && this.end != null && this.end - Date.now() <= 0) {
-        this.running = null; this.end = null; clearInterval(this.timer); this.timer = null;
+        this.running = null; this.end = null; this.frozen = 0; clearInterval(this.timer); this.timer = null;
         this._paint();
         if (this.onEnd) this.onEnd();
         return;
@@ -90,7 +90,7 @@ export class CountdownBoard {
     g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
     g.textBaseline = 'top'; g.textAlign = 'center';
     const acc = window.Season ? Season.accent : '#00d4ff';
-    if (this.end == null && this.frozen == null) {
+    if (this.running == null && this.frozen == null) {
       g.fillStyle = '#9ba3bc'; g.font = this.fontCss(42, 600);
       g.fillText('Countdown', W / 2, H / 2 - 30);
       g.font = this.fontCss(24, 400);
