@@ -227,7 +227,11 @@
     </div>
     <div class="panel-h" id="cd-panel-h" style="display:none">Countdown</div>
     <div id="cd-panel" style="display:none">
-      <div style="display:flex; gap:6px">
+      <select id="cd-mode" style="width:100%" title="Mode">
+        <option value="down">Countdown to zero</option>
+        <option value="up">Count-up timer (live)</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px" id="cd-dur-row">
         <select id="cd-hour" style="flex:1" title="Hours"></select>
         <select id="cd-min" style="flex:1" title="Minutes"></select>
       </div>
@@ -327,7 +331,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=25"></script>
+<script type="module" src="src/main.js?v=26"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

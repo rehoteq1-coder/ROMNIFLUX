@@ -761,12 +761,21 @@ function cdRefreshNow() {
   const e = studio.countBoards.get(countActiveId);
   if (!e) { $('cd-now').textContent = ''; return; }
   const b = e.board;
-  $('cd-now').textContent = b.end != null ? ('ticking · ' + b.fmt(b.leftMs()) + ' left')
-    : b.frozen != null ? ('stopped · shows ' + b.fmt(b.frozen)) : 'not started';
+  $('cd-now').textContent =
+    b.running === 'down' ? ('ticking · ' + b.fmt(b.leftMs()) + ' left') :
+    b.running === 'up' ? ('live · ' + b.fmt(Date.now() - b.base) + ' on') :
+    b.frozen != null ? ('stopped · shows ' + b.fmt(b.frozen)) : 'not started';
 }
+$('cd-mode').onchange = () => { $('cd-dur-row').style.display = $('cd-mode').value === 'up' ? 'none' : 'flex'; };
 $('add-countdown').onclick = () => addCountdownSource();
 $('cd-start').onclick = () => {
   const e = studio.countBoards.get(countActiveId); if (!e) return;
+  if ($('cd-mode').value === 'up') {
+    e.board.startUp($('cd-label').value);
+    log('count-up timer started live · ' + e.board.st.label);
+    cdRefreshNow();
+    return;
+  }
   const ms = (Number($('cd-hour').value) * 3600 + Number($('cd-min').value) * 60) * 1000;
   if (!ms) { log('pick a countdown length first'); return; }
   e.board.onEnd = () => { log('countdown finished'); cdRefreshNow(); };

@@ -8,7 +8,9 @@ export class CountdownBoard {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.st = { font: 'Verdana', bg: 'brand', bgColor: '#1e1b4b', bgAlpha: 100, label: 'SERVICE BEGINS IN' };
+    this.running = null;  // 'down' = counting to zero, 'up' = live elapsed
     this.end = null;      // epoch ms when it hits zero (running)
+    this.base = null;     // epoch ms the count-up started from
     this.frozen = null;   // ms shown when stopped
     this.timer = null;
     this.onEnd = null;
@@ -21,6 +23,7 @@ export class CountdownBoard {
     if (this.end != null) return Math.max(0, this.end - Date.now());
     return this.frozen;
   }
+  elapsed() { return this.base != null ? Date.now() - this.base : 0; }
   fmt(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
     const p = n => String(n).padStart(2, '0');
@@ -28,13 +31,27 @@ export class CountdownBoard {
   }
   start(ms, label) {
     if (label != null && String(label).trim()) this.st.label = String(label).trim();
+    this.running = 'down';
     this.end = Date.now() + Math.max(1000, Number(ms) || 0);
+    this.base = null;
     this.frozen = null;
+    this._run();
+  }
+  /* Count-up mode: flip it on live and it ticks from 00:00:00. */
+  startUp(label) {
+    if (label != null && String(label).trim()) this.st.label = String(label).trim();
+    this.running = 'up';
+    this.base = Date.now();
+    this.end = null;
+    this.frozen = null;
+    this._run();
+  }
+  _run() {
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
-      if (this.end == null) { clearInterval(this.timer); this.timer = null; return; }
-      if (this.end - Date.now() <= 0) {
-        this.end = null; clearInterval(this.timer); this.timer = null;
+      if (this.running == null) { clearInterval(this.timer); this.timer = null; return; }
+      if (this.running === 'down' && this.end != null && this.end - Date.now() <= 0) {
+        this.running = null; this.end = null; clearInterval(this.timer); this.timer = null;
         this._paint();
         if (this.onEnd) this.onEnd();
         return;
@@ -45,7 +62,9 @@ export class CountdownBoard {
   }
   stop() {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
-    if (this.end != null) { this.frozen = Math.max(0, this.end - Date.now()); this.end = null; }
+    if (this.running === 'down' && this.end != null) { this.frozen = Math.max(0, this.end - Date.now()); this.end = null; }
+    else if (this.running === 'up' && this.base != null) { this.frozen = Date.now() - this.base; this.base = null; }
+    this.running = null;
     this._paint();
   }
   /* Background modes: 'brand' (season-aware gradient), any colour, or 'none'
@@ -86,7 +105,7 @@ export class CountdownBoard {
     g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)';
     const lw = Math.min(W * 0.7, g.measureText(label).width);
     g.fillRect(W / 2 - lw / 2, 118, lw, 2);
-    const t = this.fmt(this.leftMs() || 0);
+    const t = this.fmt(this.running === 'up' ? this.elapsed() : (this.leftMs() || 0));
     g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 10;
     g.fillStyle = '#ffffff'; g.font = this.fontCss(Math.floor(H * 0.3), 800);
     g.fillText(t, W / 2, H / 2 - 30);
