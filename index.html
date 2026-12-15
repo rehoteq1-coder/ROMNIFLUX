@@ -381,6 +381,13 @@
       <option value="lower">Lower third (bottom bar)</option>
       <option value="banner">Top banner</option>
       <option value="center">Center title</option>
+      <option value="bug">Corner bug (stays on air)</option>
+    </select>
+    <select id="ot-bugpos" style="margin-top:6px; display:none;">
+      <option value="tl">Bug corner: Top left</option>
+      <option value="tr">Bug corner: Top right (below LIVE)</option>
+      <option value="bl">Bug corner: Bottom left</option>
+      <option value="br">Bug corner: Bottom right</option>
     </select>
     <label style="display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px;">
       <input type="checkbox" id="ot-live"/> Show LIVE badge
@@ -394,6 +401,14 @@
       <option value="170">Fast crawl</option>
     </select>
     <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" style="margin-top:14px;">Up Next</div>
+    <input type="text" id="upnext-text" placeholder="What's next e.g. Choir Ministration" style="font-size:12px;"/>
+    <select id="upnext-hold" style="margin-top:6px;">
+      <option value="8000">Show for 8 seconds</option>
+      <option value="15000">Show for 15 seconds</option>
+      <option value="0">Stay until I hide it</option>
+    </select>
+    <button id="upnext-show" style="margin-top:6px;">Show Up Next</button>
     <div class="panel-h" style="margin-top:14px;">Church logo</div>
     <button id="logo-pick" style="margin-top:6px;">Choose logo file</button>
     <span id="logo-name" style="margin-left:6px; font-size:11px; color:#94a3b8;">No file chosen</span>
@@ -417,7 +432,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=32"></script>
+<script type="module" src="src/main.js?v=33"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

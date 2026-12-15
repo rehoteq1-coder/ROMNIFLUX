@@ -385,11 +385,12 @@ function log(msg) { const el = $('log'); el.textContent = `[${new Date().toLocal
 /* Title & on-air text */
 const OT_KEY = 'romniflux.ot';
 function otState() {
-  return { title: $('ot-title').value, sub: $('ot-sub').value, mode: $('ot-mode').value, live: $('ot-live').checked };
+  return { title: $('ot-title').value, sub: $('ot-sub').value, mode: $('ot-mode').value, bugPos: $('ot-bugpos').value, live: $('ot-live').checked };
 }
 function otApply() {
   const s = otState(); const has = s.title.trim() || s.sub.trim() || s.live;
   studio.comp.setText(has ? s : null);
+  $('ot-bugpos').style.display = (s.mode === 'bug') ? 'block' : 'none';
   lsSet(OT_KEY, JSON.stringify(s));
 }
 function otLoad() {
@@ -398,16 +399,33 @@ function otLoad() {
     if (s) {
       $('ot-title').value = s.title || ''; $('ot-sub').value = s.sub || '';
       if (s.mode) $('ot-mode').value = s.mode; $('ot-live').checked = !!s.live;
+      if (s.bugPos) $('ot-bugpos').value = s.bugPos;
     }
   } catch (e) {}
 }
 otLoad();
 ['ot-title', 'ot-sub'].forEach(id => { $(id).oninput = otApply; });
-$('ot-mode').onchange = otApply; $('ot-live').onchange = otApply;
+$('ot-mode').onchange = otApply; $('ot-bugpos').onchange = otApply; $('ot-live').onchange = otApply;
 $('ot-toggle').onclick = () => {
   const show = $('ot-toggle').textContent.startsWith('Show');
   if (show) { otApply(); $('ot-toggle').textContent = 'Hide from air'; log('on-air text shown'); }
   else { studio.comp.setText(null); $('ot-toggle').textContent = 'Show on air'; log('on-air text hidden'); }
+};
+
+/* Up Next: announces the next item of the service on a gold chip card */
+$('upnext-show').onclick = () => {
+  if (studio.comp.upnext) {
+    studio.comp.setUpNext(null);
+    $('upnext-show').textContent = 'Show Up Next';
+    log('Up Next hidden');
+    return;
+  }
+  const t = $('upnext-text').value.trim();
+  if (!t) { log('Type what is next first'); return; }
+  const hold = Number($('upnext-hold').value);
+  studio.comp.setUpNext({ text: t, until: hold ? performance.now() + hold : Infinity });
+  if (!hold) $('upnext-show').textContent = 'Hide Up Next';
+  log(hold ? `Up Next on air for ${hold / 1000}s` : 'Up Next on air until hidden');
 };
 
 /* Broadcast: destinations + GO LIVE over the laptop relay */

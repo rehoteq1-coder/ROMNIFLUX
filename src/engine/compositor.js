@@ -24,6 +24,7 @@ export class Compositor {
     this._transStarted = 0;
     this.frames = 0;
     this.previewCanvas = null;   // small monitor showing the preview bus before TAKE
+    this.upnext = null;          // 'Up Next' announcement card
   }
 
   start() {
@@ -257,6 +258,46 @@ export class Compositor {
       }
       ctx.textAlign = 'left'; return;
     }
+    if (t.mode === 'bug') {
+      /* Persistent programme title bug: a small corner card that stays on air
+         all service, the way broadcast channels keep their name on screen. */
+      const pad = 20, lift = (this.ticker && this.ticker.on) ? 72 : 0;
+      let ts = 30, ss = 19;
+      if (title) { ts = fit(title, 'bold', 30, cw * 0.5); }
+      if (sub) { ss = fit(sub, '600', 19, cw * 0.5); }
+      ctx.font = `bold ${ts}px "Segoe UI", Arial, sans-serif`;
+      const tw = title ? ctx.measureText(title).width : 0;
+      ctx.font = `600 ${ss}px "Segoe UI", Arial, sans-serif`;
+      const sw2 = sub ? ctx.measureText(sub).width : 0;
+      const w = Math.ceil(Math.max(tw, sw2)) + pad * 2 + 10;
+      const h = pad + (title ? 30 : 0) + (sub ? 26 : 0) + pad - 8;
+      let x, y;
+      if (t.bugPos === 'tr') { x = cw - w - pad; y = pad + (t.live ? 66 : 0); }
+      else if (t.bugPos === 'bl') { x = pad; y = ch - h - pad - lift; }
+      else if (t.bugPos === 'br') { x = cw - w - pad; y = ch - h - pad - lift; }
+      else { x = pad; y = pad; }
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,10,28,.78)';
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
+      ctx.fillStyle = S ? S.edge : '#22d3ee';
+      ctx.fillRect(x, y + 6, 5, h - 12);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      let by = y + pad + 24;
+      if (title) {
+        fit(title, 'bold', 30, w - pad * 2 - 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+        ctx.fillText(title, x + pad + 8, by); ctx.shadowBlur = 0;
+        by += 26;
+      }
+      if (sub) {
+        fit(sub, '600', 19, w - pad * 2 - 10);
+        ctx.fillStyle = S ? S.edge : '#22d3ee';
+        ctx.fillText(sub, x + pad + 8, by);
+      }
+      ctx.restore();
+      return;
+    }
     const top = t.mode === 'banner';
     const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH - ((this.ticker && this.ticker.on) ? 66 : 0);
     const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
@@ -292,8 +333,46 @@ export class Compositor {
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
+    if (this.upnext) this._drawUpNext(this.ctx);
     if (this.previewCanvas) this._renderPreviewBus();
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
+  }
+
+  /* 'Up Next' announcement: a gold-chip card that slides in above the ticker,
+     announces the next item of the service, and clears itself on a hold. */
+  setUpNext(u) { this.upnext = u ? { ...u, born: performance.now() } : null; this.render(); }
+
+  _drawUpNext(ctx) {
+    const t = this.upnext, cw = this.canvas.width, ch = this.canvas.height;
+    const S = window.Season ? Season.cur() : null;
+    const now = performance.now();
+    if (t.until != null && t.until !== Infinity && now > t.until) { this.upnext = null; return; }
+    const k = Math.min(1, (now - (t.born || now)) / 450), ease = 1 - Math.pow(1 - k, 3);
+    const text = String(t.text || '');
+    ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const label = 'UP NEXT';
+    ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
+    const lw = ctx.measureText(label).width;
+    const chipW = lw + 28, w = chipW + 14 + tw + 26, h = 64;
+    const y0 = ch - h - ((this.ticker && this.ticker.on) ? 78 : 28);
+    const x = -w + (28 + w) * ease;
+    ctx.save();
+    ctx.globalAlpha = ease;
+    ctx.fillStyle = 'rgba(10,10,28,.85)';
+    ctx.beginPath(); ctx.roundRect(x, y0, w, h, 10); ctx.fill();
+    ctx.fillStyle = S ? S.edge : '#22d3ee';
+    ctx.beginPath(); ctx.roundRect(x, y0, chipW, h, 10); ctx.fill();
+    ctx.fillRect(x + chipW - 12, y0, 12, h);
+    ctx.fillStyle = 'rgba(10,10,28,.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(label, x + chipW / 2, y0 + h / 2 + 1);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
+    ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+    ctx.fillText(text, x + chipW + 14, y0 + h / 2 + 1);
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
 
   setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
