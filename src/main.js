@@ -803,6 +803,7 @@ function ltWire() {
     e.board.hide(); log('lower third hidden'); $('lt-now').textContent = 'hidden';
   };
 }
+$('add-third').onclick = addLowerThirdSource;
 ltWire();
 
 function cdRefreshNow() {
