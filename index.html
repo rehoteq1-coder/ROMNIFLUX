@@ -90,6 +90,7 @@
       <button id="add-hymn">+ Hymn</button>
       <button id="add-bible">+ Bible</button>
       <button id="add-message">+ Message</button>
+      <button id="add-countdown">+ Countdown</button>
       <input type="file" id="add-file" accept="video/*,audio/*"/>
     </div>
     <div class="panel-h">Colour mats</div>
@@ -224,6 +225,19 @@
       </div>
       <div class="muted" style="font-size:11px; margin-top:6px">Editing here updates the message on air live.</div>
     </div>
+    <div class="panel-h" id="cd-panel-h" style="display:none">Countdown</div>
+    <div id="cd-panel" style="display:none">
+      <div style="display:flex; gap:6px">
+        <select id="cd-hour" style="flex:1" title="Hours"></select>
+        <select id="cd-min" style="flex:1" title="Minutes"></select>
+      </div>
+      <input type="text" id="cd-label" value="SERVICE BEGINS IN" style="margin-top:6px" title="On-screen label">
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button id="cd-start" style="flex:1">Start</button>
+        <button id="cd-stop" style="flex:1">Stop</button>
+      </div>
+      <div class="muted" id="cd-now" style="font-size:11px; margin-top:6px"></div>
+    </div>
     <div class="panel-h">Companion phone cameras</div>
     <div id="companion-slots"></div>
     <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
@@ -313,7 +327,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=24"></script>
+<script type="module" src="src/main.js?v=25"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

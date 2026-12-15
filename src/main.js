@@ -7,6 +7,7 @@ import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboar
 import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
+import { CountdownBoard } from './engine/countboard.js';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
 
@@ -187,7 +188,8 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
-  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); }
+  if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
+    studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -461,7 +463,7 @@ $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
    pins any look. Boards, ticker, title bar and the studio chrome all follow. */
 function repaintBoards() {
   const repaint = (map) => { if (map) for (const [, e] of map) { if (e.board && e.board._paint) e.board._paint(); } };
-  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards);
+  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards); repaint(studio.countBoards);
 }
 function applySeason(quiet) {
   const c = Season.cur();
@@ -729,6 +731,54 @@ $('msg-add').onclick = () => {
 wireStyle('hymn', 'hymn-font', 'hymn-size', 'hymn-size-val', 'h', 'hymn-panel');
 wireStyle('bible', 'bible-font', 'bible-size', 'bible-size-val', 'b', 'bible-panel');
 wireStyle('message', 'msg-font', 'msg-size', 'msg-size-val', 'm', 'msg-panel');
+
+/* Countdown board: a ticking time to service start, dressed in the season
+   look like every other board. Length is picked from dropdowns. */
+studio.countBoards = new Map();
+let countActiveId = null;
+function addCountdownSource() {
+  const canvas = document.createElement('canvas');
+  const board = new CountdownBoard(canvas);
+  const id = addSourceStream({ label: 'Countdown', type: 'countdown', el: canvas, stream: null });
+  studio.countBoards.set(id, { board });
+  countActiveId = id;
+  refreshCountdownPanel();
+  log('countdown board added');
+  return id;
+}
+function refreshCountdownPanel() {
+  const has = studio.countBoards && studio.countBoards.size > 0;
+  $('cd-panel').style.display = has ? 'block' : 'none';
+  $('cd-panel-h').style.display = has ? 'block' : 'none';
+}
+(function fillCountdownSelects() {
+  const h = $('cd-hour'), m = $('cd-min');
+  for (let i = 0; i <= 5; i++) h.insertAdjacentHTML('beforeend', `<option value="${i}">${i} hr</option>`);
+  for (let i = 0; i <= 59; i++) m.insertAdjacentHTML('beforeend', `<option value="${i}">${i} min</option>`);
+  m.value = '5';
+})();
+function cdRefreshNow() {
+  const e = studio.countBoards.get(countActiveId);
+  if (!e) { $('cd-now').textContent = ''; return; }
+  const b = e.board;
+  $('cd-now').textContent = b.end != null ? ('ticking · ' + b.fmt(b.leftMs()) + ' left')
+    : b.frozen != null ? ('stopped · shows ' + b.fmt(b.frozen)) : 'not started';
+}
+$('add-countdown').onclick = () => addCountdownSource();
+$('cd-start').onclick = () => {
+  const e = studio.countBoards.get(countActiveId); if (!e) return;
+  const ms = (Number($('cd-hour').value) * 3600 + Number($('cd-min').value) * 60) * 1000;
+  if (!ms) { log('pick a countdown length first'); return; }
+  e.board.onEnd = () => { log('countdown finished'); cdRefreshNow(); };
+  e.board.start(ms, $('cd-label').value);
+  log('countdown started: ' + e.board.fmt(ms) + ' · ' + e.board.st.label);
+  cdRefreshNow();
+};
+$('cd-stop').onclick = () => {
+  const e = studio.countBoards.get(countActiveId); if (!e) return;
+  e.board.stop(); log('countdown stopped'); cdRefreshNow();
+};
+
 wireBoardBg('hymn', 'hymn-bg', 'hymn-bgcolor', 'hymn-bgalpha', 'hymn-bgalpha-val');
 wireBoardBg('bible', 'bible-bg', 'bible-bgcolor', 'bible-bgalpha', 'bible-bgalpha-val');
 wireBoardBg('message', 'msg-bg', 'msg-bgcolor', 'msg-bgalpha', 'msg-bgalpha-val');
