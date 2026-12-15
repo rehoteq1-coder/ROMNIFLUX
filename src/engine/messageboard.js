@@ -60,6 +60,7 @@ export class MessageBoard {
     if (bg === 'none' || a <= 0) return;
     g.save(); g.globalAlpha = a;
     if (bg === 'brand') {
+      if (window.Season && Season.paintBoardBg(g, W, H)) return;
       const grad = g.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
       g.fillStyle = grad;
@@ -75,9 +76,9 @@ export class MessageBoard {
     g.textBaseline = 'top';
     const pad = 70;
     // header + footer chrome
-    g.fillStyle = '#00d4ff'; g.font = this.fontCss(26, 800);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = this.fontCss(26, 800);
     g.textAlign = 'left'; g.fillText('SPECIAL MESSAGE', pad, 44);
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = this.fontCss(18, 700);
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
     const bodyTop = 130, bodyBot = H - 90;

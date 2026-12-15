@@ -10,6 +10,12 @@
 <link rel="apple-touch-icon" href="./icons/icon-192.png"/>
 <style>
   :root { --bg:#05060a; --surface:#0c1020; --lift:#182030; --rim:#1e2a3d; --cyan:#00d4ff; --live:#ff2d55; --t1:#e8ecf4; --t3:#9ba3bc; }
+  body.season-yule { --cyan:#fbbf24; --surface:#170a0e; --lift:#2a1216; --rim:#3d1a20; }
+  body.season-yule header { background:linear-gradient(90deg,#26070e,#5b0f1d 50%,#26070e); border-bottom-color:#7f1d1d; }
+  body.season-newyear { --cyan:#fcd34d; --surface:#0a0f22; --lift:#131c38; --rim:#1e2a4d; }
+  body.season-newyear header { background:linear-gradient(90deg,#05081a,#101c44 50%,#05081a); }
+  body.season-easter { --cyan:#fcd34d; --surface:#08170e; --lift:#122b1c; --rim:#1d3a27; }
+  body.season-easter header { background:linear-gradient(90deg,#052413,#0e4d29 50%,#052413); }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
   header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
@@ -64,6 +70,13 @@
   <span class="logo">ROMNIFLUX <span class="badge">v3</span></span>
   <span class="muted">Church Live Production</span>
   <span style="flex:1"></span>
+  <select id="season-pick" title="Season look: dresses the studio and everything on air" style="width:150px;margin-left:auto">
+    <option value="auto">Season: Auto</option>
+    <option value="yuletide">Yuletide</option>
+    <option value="newyear">New Year</option>
+    <option value="easter">Easter</option>
+    <option value="ordinary">Plain</option>
+  </select>
   <button id="rec-btn">REC</button>
 </header>
 <main>
@@ -299,7 +312,8 @@
   <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
 </div>
 <script src="vendor/qrcode.js"></script>
-<script type="module" src="src/main.js?v=23"></script>
+<script src="src/engine/season.js?v=1"></script>
+<script type="module" src="src/main.js?v=24"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

@@ -205,6 +205,7 @@ export class Compositor {
 
   _drawOverlay(ctx) {
     const t = this.text || {}, cw = this.canvas.width, ch = this.canvas.height;
+    const S = window.Season ? Season.cur() : null;
     const title = (t.title || '').trim(), sub = (t.sub || '').trim();
     if (t.live) {
       const w = 148, hgt = 52, x = cw - w - 26, y = 24;
@@ -227,10 +228,11 @@ export class Compositor {
     if (t.mode === 'center') {
       const bh = 84 + (sub ? 44 : 0), y0 = ch / 2 - bh / 2;
       const g = ctx.createLinearGradient(cw * 0.5 - cw * 0.36, 0, cw * 0.5 + cw * 0.36, 0);
-      g.addColorStop(0, 'rgba(30,27,75,0)'); g.addColorStop(0.18, 'rgba(30,27,75,.82)');
-      g.addColorStop(0.82, 'rgba(30,27,75,.82)'); g.addColorStop(1, 'rgba(30,27,75,0)');
+      const bA = S ? S.barA : 'rgba(30,27,75,';
+      g.addColorStop(0, bA + '0)'); g.addColorStop(0.18, bA + '.82)');
+      g.addColorStop(0.82, bA + '.82)'); g.addColorStop(1, bA + '0)');
       ctx.fillStyle = g; ctx.fillRect(0, y0, cw, bh);
-      ctx.fillStyle = '#22d3ee'; ctx.fillRect(cw / 2 - 90, y0 + bh - 6, 180, 4);
+      ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(cw / 2 - 90, y0 + bh - 6, 180, 4);
       if (title) {
         fit(title, 'bold', 52, cw * 0.62);
         ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -239,7 +241,7 @@ export class Compositor {
       }
       if (sub) {
         fit(sub, '600', 28, cw * 0.6);
-        ctx.fillStyle = '#a5b4fc'; ctx.textAlign = 'center';
+        ctx.fillStyle = S ? S.sub : '#a5b4fc'; ctx.textAlign = 'center';
         ctx.fillText(sub, cw / 2, y0 + 100);
       }
       ctx.textAlign = 'left'; return;
@@ -247,10 +249,10 @@ export class Compositor {
     const top = t.mode === 'banner';
     const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH - ((this.ticker && this.ticker.on) ? 66 : 0);
     const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
-    g.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
-    g.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
+    g.addColorStop(0, top ? (S ? S.barA + '.88)' : 'rgba(30,27,75,.88)') : (S ? S.barB + '.86)' : 'rgba(76,29,149,.86)'));
+    g.addColorStop(1, top ? (S ? S.barB + '.86)' : 'rgba(76,29,149,.86)') : (S ? S.barA + '.88)' : 'rgba(30,27,75,.88)'));
     ctx.fillStyle = g; ctx.fillRect(0, y0, cw * 0.62, barH);
-    ctx.fillStyle = '#22d3ee'; ctx.fillRect(0, top ? 0 : y0, 8, barH);
+    ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(0, top ? 0 : y0, 8, barH);
     const tx = 36;
     if (title) {
       fit(title, 'bold', 44, cw * 0.56);
@@ -319,16 +321,17 @@ export class Compositor {
     const items = (this.ticker.text || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (!items.length) return;
     const h = 64, y0 = ch - h;
+    const S = window.Season ? Season.cur() : null;
     const msg = items.join('      •      ');
     ctx.save();
-    ctx.fillStyle = 'rgba(10,10,28,.88)';
+    ctx.fillStyle = S ? S.tickerBg : 'rgba(10,10,28,.88)';
     ctx.fillRect(0, y0, cw, h);
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = S ? S.edge : '#22d3ee';
     ctx.fillRect(0, y0, cw, 3);
     ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
     const label = this.ticker.label || 'INFO';
     const lw = Math.max(96, ctx.measureText(label).width + 36);
-    ctx.fillStyle = 'rgba(76,29,149,.95)';
+    ctx.fillStyle = S ? S.tickerChip : 'rgba(76,29,149,.95)';
     ctx.fillRect(0, y0 + 3, lw, h - 3);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

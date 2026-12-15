@@ -39,7 +39,7 @@ async function boot() {
     refreshHymnPanel(); refreshBiblePanel(); refreshMessagePanel();
   };
   $('display-start').onclick = async () => {
-    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=5`;
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=6`;
     /* Open first (keeps the click's permission), then if a second screen is
        attached in Extend mode, move the projector window straight onto it so
        the church display gets the feed without dragging. Chrome may ask once
@@ -84,6 +84,7 @@ async function boot() {
   await refreshCameras();
   fillColorPalette();
   meterLoop();
+  applySeason();
   log('studio ready');
 }
 boot().catch(e => log('startup failed: ' + e.message));
@@ -454,6 +455,23 @@ function applyTicker(show) {
 $('ticker-text').addEventListener('input', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-speed').addEventListener('change', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
+
+/* Season look: the whole app and everything on air dresses for the season
+   (Yuletide, New Year, Easter). Auto follows the calendar; the header picker
+   pins any look. Boards, ticker, title bar and the studio chrome all follow. */
+function repaintBoards() {
+  const repaint = (map) => { if (map) for (const [, e] of map) { if (e.board && e.board._paint) e.board._paint(); } };
+  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards);
+}
+function applySeason(quiet) {
+  const c = Season.cur();
+  document.body.classList.remove('season-yule', 'season-newyear', 'season-easter');
+  if (c.ui) document.body.classList.add(c.ui);
+  $('season-pick').value = Season.pick();
+  repaintBoards();
+  if (!quiet) log('season look: ' + c.label + (Season.pick() === 'auto' ? ' (auto)' : ' (pinned)'));
+}
+$('season-pick').onchange = () => { Season.setPick($('season-pick').value); applySeason(); };
 
 /* Church logo: uploaded once, sits on the program output in a chosen corner.
    Stored locally in the browser, so it survives reloads and works offline. */

@@ -146,6 +146,7 @@ export class HymnBoard {
     if (bg === 'none' || a <= 0) return;
     g.save(); g.globalAlpha = a;
     if (bg === 'brand') {
+      if (window.Season && Season.paintBoardBg(g, W, H)) return;
       const grad = g.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
       g.fillStyle = grad;
@@ -171,7 +172,7 @@ export class HymnBoard {
     const h = this.hymn;
     const pad = 70;
     // header
-    g.fillStyle = '#00d4ff'; g.font = this.fontCss(54, 800);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = this.fontCss(54, 800);
     g.fillText(`HYMN ${h.n}`, pad, 46);
     g.fillStyle = '#e8ecf4'; g.font = this.fontCss(30);
     let title = hymnTitle(h);
@@ -187,7 +188,7 @@ export class HymnBoard {
     if (title !== hymnTitle(h)) title = title.trimEnd() + '…';
     g.fillStyle = '#e8ecf4';
     g.fillText(title, pad + 260, 58);
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     // body: up to two blocks (Yoruba, English)
     const page = this.pages[this.pageIdx] || {};
     const ov = (this.overrides || {})[this.pageIdx];

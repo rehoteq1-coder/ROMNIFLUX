@@ -124,6 +124,7 @@ export class BibleBoard {
     if (bg === 'none' || a <= 0) return;
     g.save(); g.globalAlpha = a;
     if (bg === 'brand') {
+      if (window.Season && Season.paintBoardBg(g, W, H)) return;
       const grad = g.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
       g.fillStyle = grad;
@@ -147,13 +148,13 @@ export class BibleBoard {
       return;
     }
     const pad = 70;
-    g.fillStyle = '#00d4ff'; g.font = this.fontCss(50, 800);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = this.fontCss(50, 800);
     g.fillText(this.ref, pad, 48);
     if (this.label) {
       g.fillStyle = '#9ba3bc'; g.font = this.fontCss(20, 500);
       g.textAlign = 'right'; g.fillText(this.label, W - pad, 60); g.textAlign = 'left';
     }
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     const page = this.pages[this.pageIdx] || [];
     const wantY = this.lang !== 'en', wantE = this.lang !== 'yo';
     const ov = (this.overrides || {})[this.pageIdx];

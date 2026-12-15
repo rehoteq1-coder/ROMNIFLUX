@@ -19,6 +19,7 @@
 <canvas id="out" width="1280" height="720"></canvas>
 <div id="badge">WAITING — open the projector from the studio's "Send program to projector page" button</div>
 <script type="module">
+import './src/engine/season.js';
 /* ROMNIFLUX projector page.
    Two modes arrive:
    - board mode: the studio describes what is on program as DATA and this page
@@ -58,9 +59,11 @@ function fit(text, weight, size, maxW) {
 
 /* --- board painters, mirrors of the studio engines --- */
 function paintBoard(b) {
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
-  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (!(window.Season && Season.paintBoardBg(g, W, H))) {
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  }
   g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
   g.textBaseline = 'top'; g.textAlign = 'left';
   const pad = 70;
@@ -71,10 +74,10 @@ function paintBoard(b) {
       g.font = F(24, 400); g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left'; return;
     }
-    g.fillStyle = '#00d4ff'; g.font = F(54, 800); g.fillText('HYMN ' + b.no, pad, 46);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(54, 800); g.fillText('HYMN ' + b.no, pad, 46);
     if (b.se) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.se, W - pad, 62); g.textAlign = 'left'; }
     g.fillStyle = '#e8ecf4'; g.font = F(30); g.fillText(b.title, pad + 260, 58);
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     const bodyTop = 150, bodyBot = H - 84, n = b.blocks.length;
     const perBlock = (bodyBot - bodyTop - (n - 1) * 26) / Math.max(n, 1);
     let y = bodyTop;
@@ -100,9 +103,9 @@ function paintBoard(b) {
       g.font = F(24, 400); g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left'; return;
     }
-    g.fillStyle = '#00d4ff'; g.font = F(50, 800); g.fillText(b.ref, pad, 48);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(50, 800); g.fillText(b.ref, pad, 48);
     if (b.label) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.label, W - pad, 60); g.textAlign = 'left'; }
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
     let y = 150;
     for (const r of b.rows) {
       const size = r.size;
@@ -119,8 +122,8 @@ function paintBoard(b) {
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
     g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
   } else if (b.kind === 'msg') {
-    g.fillStyle = '#00d4ff'; g.font = F(26, 800); g.fillText('SPECIAL MESSAGE', pad, 44);
-    g.fillStyle = 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(26, 800); g.fillText('SPECIAL MESSAGE', pad, 44);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
     g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
     if (b.empty) {
@@ -154,10 +157,11 @@ function paintOverlay(t) {
   if (t.mode === 'center') {
     const bh = 84 + (sub ? 44 : 0), y0 = H / 2 - bh / 2;
     const gr = g.createLinearGradient(W * 0.5 - W * 0.36, 0, W * 0.5 + W * 0.36, 0);
-    gr.addColorStop(0, 'rgba(30,27,75,0)'); gr.addColorStop(0.18, 'rgba(30,27,75,.82)');
-    gr.addColorStop(0.82, 'rgba(30,27,75,.82)'); gr.addColorStop(1, 'rgba(30,27,75,0)');
+    const _a = window.Season ? Season.cur().barA : 'rgba(30,27,75,';
+    gr.addColorStop(0, _a + '0)'); gr.addColorStop(0.18, _a + '.82)');
+    gr.addColorStop(0.82, _a + '.82)'); gr.addColorStop(1, _a + '0)');
     g.fillStyle = gr; g.fillRect(0, y0, W, bh);
-    g.fillStyle = '#22d3ee'; g.fillRect(W / 2 - 90, y0 + bh - 6, 180, 4);
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(W / 2 - 90, y0 + bh - 6, 180, 4);
     if (title) {
       fit(title, 'bold', 52, W * 0.62);
       g.fillStyle = '#ffffff'; g.textAlign = 'center';
@@ -166,17 +170,18 @@ function paintOverlay(t) {
     }
     if (sub) {
       fit(sub, '600', 28, W * 0.6);
-      g.fillStyle = '#a5b4fc'; g.textAlign = 'center'; g.fillText(sub, W / 2, y0 + 100);
+      g.fillStyle = window.Season ? Season.sub : '#a5b4fc'; g.textAlign = 'center'; g.fillText(sub, W / 2, y0 + 100);
     }
     g.textAlign = 'left'; return;
   }
   const top = t.mode === 'banner';
   const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : H - barH - (state.ticker ? 66 : 0);
   const gr = g.createLinearGradient(0, y0, 0, y0 + barH);
-  gr.addColorStop(0, top ? 'rgba(30,27,75,.88)' : 'rgba(76,29,149,.86)');
-  gr.addColorStop(1, top ? 'rgba(76,29,149,.86)' : 'rgba(30,27,75,.88)');
+  const _sa = window.Season ? Season.cur().barA : 'rgba(30,27,75,', _sb = window.Season ? Season.cur().barB : 'rgba(76,29,149,';
+  gr.addColorStop(0, top ? _sa + '.88)' : _sb + '.86)');
+  gr.addColorStop(1, top ? _sb + '.86)' : _sa + '.88)');
   g.fillStyle = gr; g.fillRect(0, y0, W * 0.62, barH);
-  g.fillStyle = '#22d3ee'; g.fillRect(0, top ? 0 : y0, 8, barH);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, top ? 0 : y0, 8, barH);
   if (title) {
     fit(title, 'bold', 44, W * 0.56);
     g.fillStyle = '#ffffff'; g.textAlign = 'left';
@@ -185,7 +190,7 @@ function paintOverlay(t) {
   }
   if (sub) {
     fit(sub, '600', 26, W * 0.56);
-    g.fillStyle = '#7dd3fc'; g.textAlign = 'left'; g.fillText(sub, 36, y0 + (top ? 90 : 100));
+    g.fillStyle = window.Season ? Season.sub : '#7dd3fc'; g.textAlign = 'left'; g.fillText(sub, 36, y0 + (top ? 90 : 100));
   }
   g.textBaseline = 'alphabetic';
 }
@@ -196,12 +201,13 @@ function paintTicker(tk) {
   const h = 64, y0 = H - h;
   const msg = items.join('      \u2022      ');
   g.save();
-  g.fillStyle = 'rgba(10,10,28,.88)'; g.fillRect(0, y0, W, h);
-  g.fillStyle = '#22d3ee'; g.fillRect(0, y0, W, 3);
+  const _t = window.Season ? Season.cur() : null;
+  g.fillStyle = _t ? _t.tickerBg : 'rgba(10,10,28,.88)'; g.fillRect(0, y0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
   g.font = F(26, 'bold');
   const label = 'INFO';
   const lw = Math.max(96, g.measureText(label).width + 36);
-  g.fillStyle = 'rgba(76,29,149,.95)'; g.fillRect(0, y0 + 3, lw, h - 3);
+  g.fillStyle = _t ? _t.tickerChip : 'rgba(76,29,149,.95)'; g.fillRect(0, y0 + 3, lw, h - 3);
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(label, lw / 2, y0 + h / 2 + 1);
   g.font = F(32, 600); g.textAlign = 'left';
