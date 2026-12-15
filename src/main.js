@@ -8,6 +8,7 @@ import { HYMNS } from './hymnbook.js';
 import { BibleBoard } from './engine/bibleboard.js?v=10';
 import { MessageBoard } from './engine/messageboard.js?v=4';
 import { CountdownBoard } from './engine/countboard.js?v=2';
+import { LowerThirdBoard } from './engine/third.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
 
@@ -189,7 +190,8 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
-    studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); }
+    if (studio.thirdBoards && studio.thirdBoards.has(id)) { studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
+    studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); refreshThirdPanel(); }
 });
 
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
@@ -463,7 +465,7 @@ $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
    pins any look. Boards, ticker, title bar and the studio chrome all follow. */
 function repaintBoards() {
   const repaint = (map) => { if (map) for (const [, e] of map) { if (e.board && e.board._paint) e.board._paint(); } };
-  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards); repaint(studio.countBoards);
+  repaint(studio.hymnBoards); repaint(studio.bibleBoards); repaint(studio.messageBoards); repaint(studio.countBoards); repaint(studio.thirdBoards);
 }
 function applySeason(quiet) {
   const c = Season.cur();
@@ -757,6 +759,52 @@ function refreshCountdownPanel() {
   for (let i = 0; i <= 59; i++) m.insertAdjacentHTML('beforeend', `<option value="${i}">${i} min</option>`);
   m.value = '5';
 })();
+
+/* Lower third: broadcast name plate with a slide-in animation, floating
+   transparent over camera video. Position, size and font are dropdowns. */
+studio.thirdBoards = new Map();
+let thirdActiveId = null;
+function addLowerThirdSource() {
+  const canvas = document.createElement('canvas');
+  const board = new LowerThirdBoard(canvas);
+  const id = addSourceStream({ label: 'Lower third', type: 'lowerthird', el: canvas, stream: null });
+  studio.thirdBoards.set(id, { board });
+  thirdActiveId = id;
+  refreshThirdPanel();
+  log('lower third added (hidden until you press Show)');
+  return id;
+}
+(function fillThirdPanel() {
+  const f = $('lt-font');
+  ['Segoe UI', 'Verdana', 'Arial', 'Georgia', 'Trebuchet MS'].forEach(x => f.insertAdjacentHTML('beforeend', `<option>${x}</option>`));
+})();
+function refreshThirdPanel() {
+  const has = studio.thirdBoards && studio.thirdBoards.size > 0;
+  $('lt-panel').style.display = has ? 'block' : 'none';
+  $('lt-panel-h').style.display = has ? 'block' : 'none';
+}
+function ltApply() {
+  const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
+  e.board.style({ pos: $('lt-pos').value, size: $('lt-size').value, font: $('lt-font').value });
+  e.board.set($('lt-name').value, $('lt-title').value);
+  $('lt-now').textContent = e.board.visible ? 'showing: ' + e.board.st.name : 'hidden';
+}
+function ltWire() {
+  ['lt-pos', 'lt-size', 'lt-font', 'lt-name', 'lt-title'].forEach(k => $(k).addEventListener('input', ltApply));
+  ['lt-pos', 'lt-size', 'lt-font'].forEach(k => $(k).addEventListener('change', ltApply));
+  $('lt-show').onclick = () => {
+    const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
+    if (!String($('lt-name').value).trim()) { log('type the name on the plate first'); return; }
+    ltApply();
+    if (e.board.show()) { log('lower third on air: ' + e.board.st.name); $('lt-now').textContent = 'showing: ' + e.board.st.name; }
+  };
+  $('lt-hide').onclick = () => {
+    const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
+    e.board.hide(); log('lower third hidden'); $('lt-now').textContent = 'hidden';
+  };
+}
+ltWire();
+
 function cdRefreshNow() {
   const e = studio.countBoards.get(countActiveId);
   if (!e) { $('cd-now').textContent = ''; return; }
