@@ -19,6 +19,10 @@ const LOCAL_MODE = location.protocol === 'http:';
 import { WhipPublisher } from './net/whip.js';
 
 const $ = id => document.getElementById(id);
+/* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
+   old cached build (the pre-picker stream format) names itself instead of
+   silently fighting the new broadcast flow. */
+const BUILD = 'Dec 15 2026 2:15 PM WAT · v34';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -89,7 +93,7 @@ async function boot() {
   fillColorPalette();
   meterLoop();
   applySeason();
-  log('studio ready');
+  log(`studio ready · build ${BUILD} · format ${LOCAL_MODE ? 'local' : 'web'}`);
 }
 boot().catch(e => log('startup failed: ' + e.message));
 
@@ -431,6 +435,9 @@ $('upnext-show').onclick = () => {
 /* Broadcast: destinations + GO LIVE over the laptop relay */
 const DEST_KEY = 'romniflux.destinations', RELAY_KEY = 'romniflux.relayUrl';
 function renderDests() {
+  try { renderDestsInner(); } catch (e) { try { $('dest-list').innerHTML = '<div class="muted" style="font-size:12px;">Destination list failed to draw (' + (e && e.message ? e.message : e) + ').</div>'; } catch (e2) {} }
+}
+function renderDestsInner() {
   $('dest-list').innerHTML = studio.dests.map(d => `
     <div class="source-row" data-id="${d.id}">
       <span class="src-label">${d.name}</span>
@@ -649,7 +656,17 @@ $('go-live').onclick = async () => {
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
 };
 try {
-  studio.dests = (() => { try { return JSON.parse(lsGet(DEST_KEY)) || []; } catch (e) { return []; } })();
+  studio.dests = (() => {
+    let raw = [];
+    try { raw = JSON.parse(lsGet(DEST_KEY)) || []; } catch (e) { raw = []; }
+    if (!Array.isArray(raw)) return [];
+    /* Old-format entries (missing url / name) are dropped, not repaired: the
+       new guided flow re-adds them properly in one click. */
+    const clean = raw.filter(d => d && typeof d === 'object' && typeof d.url === 'string' && d.url.trim())
+                     .map(d => ({ id: d.id || Date.now() + Math.random(), name: (typeof d.name === 'string' && d.name.trim()) || 'Destination', url: d.url.trim() }));
+    if (clean.length !== raw.length) { log(`dropped ${raw.length - clean.length} old-format destination(s) — re-add them in the guided panel`); lsSet(DEST_KEY, JSON.stringify(clean)); }
+    return clean;
+  })();
   renderDests();
   studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
 } catch (e) {
