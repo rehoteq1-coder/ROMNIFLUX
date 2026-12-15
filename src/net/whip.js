@@ -34,9 +34,9 @@ export class WhipPublisher {
         body: pc.localDescription.sdp
       });
     } catch (e) {
-      throw new Error('relay not reachable (is MediaMTX running?)');
+      throw new Error(`relay not reachable at ${endpoint} (is MediaMTX running? run push-start.cmd)`);
     }
-    if (!res.ok) throw new Error(`relay refused the stream (HTTP ${res.status})`);
+    if (!res.ok) throw new Error(`relay refused the stream at ${endpoint} (HTTP ${res.status})`);
     const answer = await res.text();
     await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     this.active = true;
