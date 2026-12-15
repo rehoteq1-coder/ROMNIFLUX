@@ -23,6 +23,7 @@ export class Compositor {
     this._hb = null;
     this._transStarted = 0;
     this.frames = 0;
+    this.previewCanvas = null;   // small monitor showing the preview bus before TAKE
   }
 
   start() {
@@ -159,8 +160,7 @@ export class Compositor {
     return 0;
   }
 
-  _fitDraw(g, frame, entry = {}) {
-    const cw = this.canvas.width, ch = this.canvas.height;
+  _fitDraw(g, frame, entry = {}, cw = this.canvas.width, ch = this.canvas.height) {
     const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
     if (!sw || !sh) return;
     const rot = this._rotFor(entry, sw, sh);
@@ -175,7 +175,7 @@ export class Compositor {
     g.restore();
   }
 
-  _drawSource(ctx, entry, alpha, wipeX) {
+  _drawSource(ctx, entry, alpha, wipeX, cw = this.canvas.width, ch = this.canvas.height) {
     const el = entry.el;
     if (!el) { if (entry.lastDrawn) ctx.drawImage(entry.hold, 0, 0); else this._drawBars(ctx); return; }
     const isVideo = el instanceof HTMLVideoElement;
@@ -186,8 +186,8 @@ export class Compositor {
       if (sw && sh) {
         ctx.save();
         if (alpha < 1) ctx.globalAlpha = alpha;
-        if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, this.canvas.height); ctx.clip(); }
-        this._fitDraw(ctx, frame, entry);
+        if (wipeX != null) { ctx.beginPath(); ctx.rect(0, 0, wipeX, ch); ctx.clip(); }
+        this._fitDraw(ctx, frame, entry, cw, ch);
         ctx.restore();
         // record last good frame
         this._fitDraw(entry.hold.getContext('2d'), frame, entry);
@@ -200,6 +200,17 @@ export class Compositor {
     else this._drawBars(ctx);
   }
 
+
+  /* Preview bus monitor: the source sitting in PRV, drawn raw (no on-air
+     text, ticker or logo), so the operator checks a shot before TAKE. */
+  _renderPreviewBus() {
+    const c = this.previewCanvas, g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#0d1020'; g.fillRect(0, 0, c.width, c.height);
+    const entry = this.preview != null ? this.sources.get(this.preview) : null;
+    if (entry) this._drawSource(g, entry, 1, null, c.width, c.height);
+    else this._drawBars(g, c.width, c.height);
+  }
 
   setText(t) { this.text = t ? { ...t } : null; this.render(); }
 
@@ -268,8 +279,8 @@ export class Compositor {
     ctx.textBaseline = 'alphabetic';
   }
 
-  _drawBars(ctx) {
-    const cw = this.canvas.width, ch = this.canvas.height, bar = cw / 7;
+  _drawBars(ctx, cw = this.canvas.width, ch = this.canvas.height) {
+    const bar = cw / 7;
     const cols = ['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];
     cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * bar, 0, bar + 1, ch); });
   }
@@ -281,6 +292,7 @@ export class Compositor {
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
+    if (this.previewCanvas) this._renderPreviewBus();
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
   }
 

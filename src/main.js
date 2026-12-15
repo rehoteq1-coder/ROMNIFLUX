@@ -35,6 +35,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 async function boot() {
   studio.comp = new Compositor($('program-canvas'));
+  studio.comp.previewCanvas = $('preview-canvas');
   studio.comp.start();
   studio.display = new DisplayFeed(studio.comp, null, displayState);
   studio.comp.onchange = st => {
@@ -659,11 +660,42 @@ function boardFollow(map) {
   return null;
 }
 
+/* Per-source control tabs: every source type gets its own tab in the left
+   tray, so all of its actions and controls live in one place instead of one
+   long pile. A tab appears when a source of that type exists; adding a
+   source jumps straight to its tab. */
+const SRC_TABS = [['hymn','Hymn'],['bible','Bible'],['msg','Message'],['st','Stinger'],['lt','Third'],['cd','Count']];
+let srcTabActive = null;
+function tabSync() {
+  const bar = $('src-tabs'); if (!bar) return;
+  bar.innerHTML = '';
+  SRC_TABS.forEach(([k, label]) => {
+    const pane = $('pane-' + k);
+    if (!pane || pane.dataset.avail !== '1') return;
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (srcTabActive === k) b.className = 'on';
+    b.onclick = () => { srcTabActive = k; tabSync(); };
+    bar.appendChild(b);
+  });
+  SRC_TABS.forEach(([k]) => {
+    const pane = $('pane-' + k);
+    if (pane) pane.style.display = (srcTabActive === k) ? 'block' : 'none';
+  });
+}
+function tabSetAvail(k, avail) {
+  const pane = $('pane-' + k); if (!pane) return;
+  const was = pane.dataset.avail === '1';
+  pane.dataset.avail = avail ? '1' : '0';
+  if (avail && !was) srcTabActive = k;
+  if (!avail && srcTabActive === k) srcTabActive = null;
+  tabSync();
+}
+
 function refreshHymnPanel() {
   if (!studio.hymnBoards) return;
   const has = studio.hymnBoards.size > 0;
-  $('hymn-panel').style.display = has ? 'block' : 'none';
-  $('hymn-panel-h').style.display = has ? 'block' : 'none';
+  tabSetAvail('hymn', has);
   if (!has) return;
   const f = boardFollow(studio.hymnBoards); if (f) hymnActiveId = f;
   if (!studio.hymnBoards.has(hymnActiveId)) hymnActiveId = [...studio.hymnBoards.keys()][0];
@@ -738,8 +770,7 @@ let msgPanelOpen = false;
 
 function refreshMessagePanel() {
   const has = studio.messageBoards.size > 0;
-  $('msg-panel').style.display = (msgPanelOpen || has) ? 'block' : 'none';
-  $('msg-panel-h').style.display = (msgPanelOpen || has) ? 'block' : 'none';
+  tabSetAvail('msg', msgPanelOpen || has);
   if (has) {
     const fm = boardFollow(studio.messageBoards); if (fm) msgActiveId = fm;
     if (!studio.messageBoards.has(msgActiveId)) msgActiveId = [...studio.messageBoards.keys()][0];
@@ -791,8 +822,7 @@ function addCountdownSource() {
 }
 function refreshCountdownPanel() {
   const has = studio.countBoards && studio.countBoards.size > 0;
-  $('cd-panel').style.display = has ? 'block' : 'none';
-  $('cd-panel-h').style.display = has ? 'block' : 'none';
+  tabSetAvail('cd', has);
 }
 (function fillCountdownSelects() {
   const h = $('cd-hour'), m = $('cd-min');
@@ -821,8 +851,7 @@ function addLowerThirdSource() {
 })();
 function refreshThirdPanel() {
   const has = studio.thirdBoards && studio.thirdBoards.size > 0;
-  $('lt-panel').style.display = has ? 'block' : 'none';
-  $('lt-panel-h').style.display = has ? 'block' : 'none';
+  tabSetAvail('lt', has);
 }
 function ltApply() {
   const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
@@ -865,8 +894,7 @@ function addStingerSource() {
 })();
 function refreshStingerPanel() {
   const has = studio.stingerBoards && studio.stingerBoards.size > 0;
-  $('st-panel').style.display = has ? 'block' : 'none';
-  $('st-panel-h').style.display = has ? 'block' : 'none';
+  tabSetAvail('st', has);
 }
 function stApply() {
   const e = studio.stingerBoards.get(stingerActiveId); if (!e) return;
@@ -949,8 +977,7 @@ function loadBibles() {
 function refreshBiblePanel() {
   if (!studio.bibleBoards) return;
   const has = studio.bibleBoards.size > 0;
-  $('bible-panel').style.display = has ? 'block' : 'none';
-  $('bible-panel-h').style.display = has ? 'block' : 'none';
+  tabSetAvail('bible', has);
   const fb = boardFollow(studio.bibleBoards); if (fb) bibleActiveId = fb;
   if (!studio.bibleBoards.has(bibleActiveId)) bibleActiveId = [...studio.bibleBoards.keys()][0];
   const e = studio.bibleBoards.get(bibleActiveId); if (!e) return;

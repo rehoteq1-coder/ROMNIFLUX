@@ -25,6 +25,9 @@
   .col { background:var(--surface); overflow-y:auto; padding:14px; }
   .panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
   .panel-h:first-child { margin-top:0; }
+  #src-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+  #src-tabs button { font-size:11px; padding:5px 9px; }
+  #src-tabs button.on { color:#fff; border-color:var(--cyan); box-shadow:0 0 0 1px var(--cyan) inset; }
   #program-canvas { width:100%; background:#000; display:block; border:1px solid var(--rim); border-radius:8px; }
   button { background:var(--lift); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
   button:hover { border-color:var(--cyan); }
@@ -99,8 +102,10 @@
     <div id="color-palette"></div>
     <div class="panel-h">Sources</div>
     <div id="source-list"></div>
-    <div class="panel-h" id="hymn-panel-h" style="display:none">Hymn display</div>
-    <div id="hymn-panel" style="display:none">
+    <div id="src-tabs"></div>
+    <div id="pane-hymn" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="hymn-panel-h">Hymn display</div>
+    <div id="hymn-panel">
       <div id="hymn-now" class="muted" style="font-size:12px"></div>
       <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap">
         <button data-hlang="yo">Yoruba</button>
@@ -145,8 +150,10 @@
         <span id="hymn-bgalpha-val" class="muted" style="font-size:11px">100</span>
       </div>
     </div>
-    <div class="panel-h" id="bible-panel-h" style="display:none">Bible display</div>
-    <div id="bible-panel" style="display:none">
+    </div>
+    <div id="pane-bible" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="bible-panel-h">Bible display</div>
+    <div id="bible-panel">
       <div id="bible-now" class="muted" style="font-size:12px"></div>
       <div style="display:flex; gap:6px; margin-top:6px">
         <button data-blang="yo">Yoruba</button>
@@ -191,8 +198,10 @@
         <span id="bible-bgalpha-val" class="muted" style="font-size:11px">100</span>
       </div>
     </div>
-    <div class="panel-h" id="msg-panel-h" style="display:none">Special message</div>
-    <div id="msg-panel" style="display:none">
+    </div>
+    <div id="pane-msg" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="msg-panel-h">Special message</div>
+    <div id="msg-panel">
       <textarea id="msg-text" rows="5" style="width:100%; background:#0b1020; color:#e8ecf4; border:1px solid #2a3550; border-radius:6px; padding:8px; font:inherit" placeholder="Type the announcement here..."></textarea>
       <button id="msg-add" style="margin-top:6px">Put on board</button>
       <div class="panel-h" style="margin-top:10px">Text style</div>
@@ -227,8 +236,10 @@
       </div>
       <div class="muted" style="font-size:11px; margin-top:6px">Editing here updates the message on air live.</div>
     </div>
-    <div class="panel-h" id="st-panel-h" style="display:none">Stinger (intro card)</div>
-    <div id="st-panel" style="display:none">
+    </div>
+    <div id="pane-st" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="st-panel-h">Stinger (intro card)</div>
+    <div id="st-panel">
       <input type="text" id="st-title" placeholder="Big line e.g. SUNDAY SERVICE" style="width:100%">
       <input type="text" id="st-sub" placeholder="Sub-line e.g. Rehoteq Chapel · 9am" style="margin-top:6px; width:100%">
       <div style="display:flex; gap:6px; margin-top:6px">
@@ -252,8 +263,10 @@
       </div>
       <div class="muted" id="st-now" style="font-size:11px; margin-top:6px"></div>
     </div>
-    <div class="panel-h" id="lt-panel-h" style="display:none">Lower third</div>
-    <div id="lt-panel" style="display:none">
+    </div>
+    <div id="pane-lt" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="lt-panel-h">Lower third</div>
+    <div id="lt-panel">
       <input type="text" id="lt-name" placeholder="Name on the plate" style="width:100%">
       <input type="text" id="lt-title" placeholder="Title or role (optional)" style="margin-top:6px; width:100%">
       <div style="display:flex; gap:6px; margin-top:6px">
@@ -277,8 +290,10 @@
       </div>
       <div class="muted" id="lt-now" style="font-size:11px; margin-top:6px"></div>
     </div>
-    <div class="panel-h" id="cd-panel-h" style="display:none">Countdown</div>
-    <div id="cd-panel" style="display:none">
+    </div>
+    <div id="pane-cd" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="cd-panel-h">Countdown</div>
+    <div id="cd-panel">
       <select id="cd-mode" style="width:100%" title="Mode">
         <option value="down">Countdown to zero</option>
         <option value="up">Count-up timer (live)</option>
@@ -294,6 +309,7 @@
       </div>
       <div class="muted" id="cd-now" style="font-size:11px; margin-top:6px"></div>
     </div>
+    </div>
     <div class="panel-h">Companion phone cameras</div>
     <div id="companion-slots"></div>
     <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
@@ -305,6 +321,10 @@
   <div class="col" style="text-align:center;">
     <canvas id="program-canvas" width="1280" height="720"></canvas>
     <div class="muted" style="margin-top:8px;">PROGRAM</div>
+    <div style="display:flex; gap:10px; margin-top:8px; align-items:flex-start;">
+      <canvas id="preview-canvas" width="640" height="360" style="width:260px; border-radius:8px; background:#0d1020; border:1px solid #26304a;"></canvas>
+      <div class="muted" style="font-size:11px; max-width:230px;">PREVIEW<br>what TAKE puts on air. PRV a source, check it here first, then TAKE.</div>
+    </div>
   </div>
   <div class="col">
     <div class="panel-h">Transition</div>
@@ -397,7 +417,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=31"></script>
+<script type="module" src="src/main.js?v=32"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
