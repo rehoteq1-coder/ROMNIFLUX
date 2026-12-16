@@ -15,4 +15,4 @@ paths:
     runOnReadyRestart: yes
     # Linux / macOS: comment the two lines above, uncomment these, and run: chmod +x push.sh
     # runOnReady: ./push.sh start
-    # runOnUnready: ./push.sh stop
+    # runOnUnread: ./push.sh stop
