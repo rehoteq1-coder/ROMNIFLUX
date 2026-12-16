@@ -1,6 +1,9 @@
 # ROMNIFLUX relay config — put this file in the same folder as mediamtx(.exe).
 logLevel: warn
 rtspAddress: :8554
+# TCP only: the default RTSP-over-UDP listener (UDP 8000) collides with other
+# apps on some PCs; the relay's RTSP is only pulled locally over TCP anyway.
+rtspTransports: [tcp]
 rtmpAddress: :1935
 hlsAddress: :8888
 webrtcAddress: :8889
@@ -10,9 +13,9 @@ paths:
   all_others:
   omniflux:
     # Windows (default):
-    runOnReady: push-start.cmd
-    runOnUnread: push-stop.cmd
-    runOnReadyRestart: yes
+    runOnAvailable: push-start.cmd
+    runOnUnavailable: push-stop.cmd
+    runOnAvailableRestart: yes
     # Linux / macOS: comment the two lines above, uncomment these, and run: chmod +x push.sh
-    # runOnReady: ./push.sh start
-    # runOnUnread: ./push.sh stop
+    # runOnAvailable: ./push.sh start
+    # runOnUnavailable: ./push.sh stop
