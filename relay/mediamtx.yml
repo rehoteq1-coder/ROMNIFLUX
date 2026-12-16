@@ -11,7 +11,7 @@ paths:
   omniflux:
     # Windows (default):
     runOnReady: push-start.cmd
-    runOnUnready: push-stop.cmd
+    runOnUnread: push-stop.cmd
     runOnReadyRestart: yes
     # Linux / macOS: comment the two lines above, uncomment these, and run: chmod +x push.sh
     # runOnReady: ./push.sh start
