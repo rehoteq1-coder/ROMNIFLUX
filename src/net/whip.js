@@ -41,6 +41,31 @@ export class WhipPublisher {
     await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     this.active = true;
     this.onStatus('live');
+    this._startKeyRotation();
+  }
+
+  /* Browsers only emit a keyframe at publish start and on request, so a reader
+     that joins later (the relay pusher) can starve: it decodes nothing until it
+     sees a keyframe. Rotating the capture track forces a fresh keyframe every
+     few seconds, so any reader catches one quickly. */
+  _startKeyRotation() {
+    this._stopKeyRotation();
+    this._keyTimer = setInterval(() => this._rotateKey(), 3000);
+  }
+
+  _stopKeyRotation() {
+    if (this._keyTimer) { clearInterval(this._keyTimer); this._keyTimer = null; }
+  }
+
+  _rotateKey() {
+    try {
+      const { canvas } = this._last || {};
+      if (!this.pc || !canvas || !this.active) return;
+      const sender = this.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (!sender) return;
+      const vs = canvas.captureStream(30);
+      sender.replaceTrack(vs.getVideoTracks()[0]);
+    } catch (e) { /* rotation is best-effort */ }
   }
 
   _iceDone(pc) {
@@ -69,6 +94,7 @@ export class WhipPublisher {
 
   stop() {
     this._wanted = false;
+    this._stopKeyRotation();
     this.active = false;
     try { if (this.pc) this.pc.close(); } catch (e) {}
     this.pc = null;
