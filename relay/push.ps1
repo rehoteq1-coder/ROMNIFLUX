@@ -12,7 +12,7 @@ function Log($msg) {
 }
 function StartPush($name, $url) {
   $log = Join-Path $dir ($name + '.log')
-  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-i',$src,'-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-pix_fmt','yuv420p','-b:v','2500k','-maxrate','2500k','-bufsize','5000k','-c:a','aac','-b:a','128k','-f','flv',$url) -RedirectStandardError $log -PassThru -WindowStyle Hidden
+  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','2500k','-maxrate','2500k','-bufsize','5000k','-c:a','aac','-b:a','128k','-f','flv',$url) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + $url)
   Add-Content $pids $p.Id
   return $p
