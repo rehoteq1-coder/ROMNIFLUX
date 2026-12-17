@@ -1,6 +1,8 @@
 param([string]$Action)
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pids = Join-Path $dir 'pids.txt'
+$state = Join-Path $dir 'push-state.txt'
+$dest = Join-Path $dir 'destinations.txt'
 $ff = Join-Path $dir 'ffmpeg.exe'
 if (-not (Test-Path $ff)) { $ff = 'ffmpeg' }
 $src = 'rtsp://127.0.0.1:8554/omniflux'
@@ -8,9 +10,30 @@ $events = Join-Path $dir 'push-events.log'
 function Log($msg) {
   try { Add-Content $events ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue } catch {}
 }
+function AlivePushers {
+  $alive = @()
+  if (Test-Path $pids) {
+    foreach ($line in (Get-Content $pids)) {
+      if ([string]::IsNullOrWhiteSpace($line)) { continue }
+      $p = Get-Process -Id $line -ErrorAction SilentlyContinue
+      if ($p) { $alive += $line }
+    }
+  }
+  return $alive
+}
 if ($Action -eq 'start') {
-  Get-Process ffmpeg -ErrorAction SilentlyContinue | ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } catch {} }
-  Get-Content (Join-Path $dir 'destinations.txt') | ForEach-Object {
+  $alive = @(AlivePushers)
+  $hash = ''
+  try { $hash = (Get-FileHash $dest -Algorithm MD5).Hash } catch {}
+  $saved = ''
+  if (Test-Path $state) { try { $saved = (Get-Content $state -Raw).Trim() } catch {} }
+  if ($alive.Count -gt 0 -and $hash -eq $saved) {
+    Log ("push already running (pid " + ($alive -join ',') + "), keeping it")
+    return
+  }
+  foreach ($procId in $alive) { try { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue } catch {} }
+  if (Test-Path $pids) { Remove-Item $pids -ErrorAction SilentlyContinue }
+  Get-Content $dest | ForEach-Object {
     if ($_ -match '^\s*#' -or $_ -notmatch '\|') { return }
     $parts = $_ -split '\|', 2
     $name = ($parts[0] -replace '[^A-Za-z0-9]', '_')
@@ -25,9 +48,9 @@ if ($Action -eq 'start') {
       Log ("push FAILED to start: " + $_.Exception.Message)
     }
   }
+  try { Set-Content $state $hash -ErrorAction SilentlyContinue } catch {}
 } elseif ($Action -eq 'stop') {
-  if (Test-Path $pids) {
-    Get-Content $pids | ForEach-Object { try { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } catch {} }
-    Remove-Item $pids -ErrorAction SilentlyContinue
-  }
+  foreach ($procId in (AlivePushers)) { try { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue } catch {} }
+  Remove-Item $pids -ErrorAction SilentlyContinue
+  Remove-Item $state -ErrorAction SilentlyContinue
 }
