@@ -13,9 +13,9 @@ paths:
   all_others:
   omniflux:
     # Windows (default):
-    runOnAvailable: ./push-start.cmd
-    runOnUnavailable: ./push-stop.cmd
+    runOnAvailable: cmd /c push-start.cmd
+    runOnUnavailable: cmd /c push-stop.cmd
     runOnAvailableRestart: yes
     # Linux / macOS: comment the two lines above, uncomment these, and run: chmod +x push.sh
-    # runOnAvailable: ./push.sh start
-    # runOnUnavailable: ./push.sh stop
+    # runOnAvailable: push.sh start
+    # runOnUnavailable: push.sh stop
