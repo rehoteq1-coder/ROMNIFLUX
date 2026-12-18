@@ -22,15 +22,12 @@ function ReadDestinations {
 function StartPush {
   $urls = ReadDestinations
   if ($urls.Count -eq 0) { return $null }
-  # Plain flv branches only. The fifo buffering options (use_fifo/fifo_options)
-  # were dropped: on this ffmpeg build their option parsing leaked queue_size
-  # to the flv slave and killed the second branch (log: "Unknown option
-  # 'queue_size'", "Slave muxer #1 failed"). Simple bracket chain, one encode.
+  # Plain flv branches only. The fifo buffering options were dropped: their
+  # option parsing leaked queue_size to the flv slave and killed the second
+  # branch on this ffmpeg build.
   $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
-  # ultrafast: the sender shares one laptop with the studio and the relay;
-  # a lighter encode keeps the RTSP reader ahead of the live rate so the
-  # relay stops discarding frames ("reader is too slow" = the skipping).
+  # ultrafast keeps the encode ahead of the live rate on the shared laptop.
   $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-map','0:v','-map','0:a','-vf','fps=30','-c:v','libx264','-preset','ultrafast','-tune','zerolatency','-g','60','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1800k','-maxrate','1800k','-bufsize','3600k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
   Add-Content $pids $p.Id
@@ -46,6 +43,18 @@ function KillRecorded {
   }
 }
 if ($Action -eq 'start') {
+  # SINGLE-INSTANCE GUARD. Repeated restarts used to leave several caretakers
+  # alive at once (the old stop file was wiped 3s after a stop, so a running
+  # caretaker could miss it), and two senders on the same Facebook key kick
+  # each other off every ~10 seconds: the death loop in push-events.log.
+  # Only ONE caretaker may hold this lock; stop.txt now stays in place until
+  # this caretaker owns the lock, so every older caretaker sees it and exits.
+  $mutex = New-Object System.Threading.Mutex($false, 'ROMNIFLUX_PUSH_WATCHER')
+  $acquired = $false
+  while (-not $acquired) {
+    try { $acquired = $mutex.WaitOne(5000) } catch { $acquired = $true }
+    if (-not $acquired) { Log ("another push caretaker is still holding the lock; waiting for it to exit") }
+  }
   KillRecorded
   if (Test-Path $stopFile) { Remove-Item $stopFile -ErrorAction SilentlyContinue }
   $job = StartPush
