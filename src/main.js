@@ -180,8 +180,24 @@ function renderSources() {
       <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
       <span class="meter" data-meter="${s.id}"><b data-peak="${s.id}"></b><i></i></span>
     </div>`).join('') || '<div class="muted">No sources yet. Add a camera, colour mat or file.</div>';
+  renderMultiview(st);
 }
 
+/* Multiview strip: every connected source as a live tile under the preview. */
+function renderMultiview(st) {
+  const box = $('multiview'); if (!box) return;
+  box.innerHTML = st.sources.map(s => `
+    <div class="mv-tile ${s.id === st.program ? 'on-program' : ''} ${s.id === st.preview ? 'on-preview' : ''}" data-mv="${s.id}" title="Tap to send to program">
+      <canvas width="160" height="90" data-thumb="${s.id}"></canvas>
+      ${s.id === st.program ? '<span class="mv-badge" style="color:#f87171">PGM</span>' : (s.id === st.preview ? '<span class="mv-badge" style="color:#67e8f9">PVW</span>' : '')}
+      <span class="mv-name">${s.label}</span>
+    </div>`).join('') || '<div class="muted" style="font-size:12px;">Connect a camera, file or board and it shows here.</div>';
+}
+$('multiview').addEventListener('click', e => {
+  const t = e.target.closest('.mv-tile'); if (!t) return;
+  const id = Number(t.dataset.mv); if (!id) return;
+  studio.comp.setProgram(id); log('program: ' + (studio.comp.sources.get(id)?.label || id));
+});
 $('source-list').addEventListener('click', e => {
   if (!e.target.closest('button')) {          // clicking the row/thumbnail = preview it
     const row = e.target.closest('.source-row');
@@ -1119,7 +1135,7 @@ $('edit-overlay').onclick = e => { if (e.target.id === 'edit-overlay') $('edit-o
 
 /* Source previews: a small live picture of every source in the list. */
 setInterval(() => {
-  document.querySelectorAll('#source-list canvas[data-thumb]').forEach(c => {
+  document.querySelectorAll('canvas[data-thumb]').forEach(c => {
     const g = c.getContext('2d');
     g.fillStyle = '#101318'; g.fillRect(0, 0, c.width, c.height);
     const entry = studio.comp.sources.get(Number(c.dataset.thumb));
