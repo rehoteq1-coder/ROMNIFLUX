@@ -33,7 +33,7 @@ const badge = document.getElementById('badge');
 const W = 1280, H = 720;
 let frameLast = 0, state = null, stateTs = 0, badgeLive = false, badgeText = '';
 let logoCache = { key: '', img: null };
-const F = (size, weight = 600) => `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+const F = (size, weight = 700) => `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
 
 function setBadge(live, text) {
   if (badgeLive === live && badgeText === text) return;
@@ -69,15 +69,15 @@ function paintBoard(b) {
   const pad = 70;
   if (b.kind === 'hymn') {
     if (b.empty) {
-      g.fillStyle = '#9ba3bc'; g.font = F(42); g.textAlign = 'center';
+      g.fillStyle = '#9ba3bc'; g.font = F(46); g.textAlign = 'center';
       g.fillText('Hymn display', W / 2, H / 2 - 30);
       g.font = F(24, 400); g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left'; return;
     }
-    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(54, 800); g.fillText('HYMN ' + b.no, pad, 46);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(62, 800); g.fillText('HYMN ' + b.no, pad, 46);
     if (b.se) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.se, W - pad, 62); g.textAlign = 'left'; }
-    g.fillStyle = '#e8ecf4'; g.font = F(30); g.fillText(b.title, pad + 260, 58);
-    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = '#ffffff'; g.font = F(36, 700); g.fillText(b.title, pad + 280, 56);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 3);
     const bodyTop = 150, bodyBot = H - 84, n = b.blocks.length;
     const perBlock = (bodyBot - bodyTop - (n - 1) * 26) / Math.max(n, 1);
     let y = bodyTop;
@@ -85,11 +85,12 @@ function paintBoard(b) {
       if (blk.label) {
         g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = F(22, 700); g.fillText(blk.label, pad, y); y += 34;
       }
-      g.fillStyle = blk.color; g.font = F(blk.size);
+      g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
+    g.fillStyle = blk.color; g.font = F(blk.size);
       g.textAlign = blk.align || 'left';
       const bx = g.textAlign === 'center' ? W / 2 : (g.textAlign === 'right' ? W - pad : pad);
       for (const l of blk.lines) { g.fillText(l, bx, y); y += blk.size * 1.42; }
-      g.textAlign = 'left';
+      g.textAlign = 'left'; g.shadowBlur = 0;
       y = bodyTop + perBlock + (n > 1 ? 26 : 0);
       if (i === 1) y = bodyTop + perBlock + 26;
     });
@@ -98,14 +99,14 @@ function paintBoard(b) {
     g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
   } else if (b.kind === 'bible') {
     if (b.empty) {
-      g.fillStyle = '#9ba3bc'; g.font = F(42); g.textAlign = 'center';
+      g.fillStyle = '#9ba3bc'; g.font = F(46); g.textAlign = 'center';
       g.fillText('Bible display', W / 2, H / 2 - 30);
       g.font = F(24, 400); g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
       g.textAlign = 'left'; return;
     }
-    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(50, 800); g.fillText(b.ref, pad, 48);
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(58, 800); g.fillText(b.ref, pad, 46);
     if (b.label) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.label, W - pad, 60); g.textAlign = 'left'; }
-    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 2);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 3);
     let y = 150;
     for (const r of b.rows) {
       const size = r.size;
@@ -113,10 +114,11 @@ function paintBoard(b) {
         g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = F(Math.round(size * 0.55), 800);
         g.fillText(String(r.n), pad, y + Math.round((size - size * 0.55) / 2));
       }
+      g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
       g.fillStyle = r.color; g.font = F(size);
       const bx = pad + 46;
       for (const l of r.lines) { g.fillText(l, bx, y); y += size * 1.42; }
-      y += 16;
+      g.shadowBlur = 0; y += 16;
     }
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(22, 500); g.fillText(b.pageLabel, pad, H - 58);
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
@@ -133,13 +135,14 @@ function paintBoard(b) {
     }
     const bodyTop = 130, bodyBot = H - 90, bodyH = bodyBot - bodyTop;
     const size = b.size, al = b.align || 'center';
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
     g.fillStyle = '#ffffff'; g.font = F(size);
     g.textAlign = al;
     const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
     const hgt = b.lines.length * size * 1.42;
     let y = bodyTop + Math.max(0, (bodyH - hgt) / 2);
     for (const l of b.lines) { g.fillText(l, bx, y); y += size * 1.42; }
-    g.textAlign = 'left';
+    g.shadowBlur = 0; g.textAlign = 'left';
   }
 }
 

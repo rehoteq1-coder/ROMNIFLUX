@@ -70,6 +70,7 @@ async function boot() {
     const prev = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (prev) { studio.audio.detach(prev.id); studio.comp.removeSource(prev.id); }
     const slot = (studio.slots || []).find(s => s.code === code);
+    if (slot) { slotState(slot, 'connected', '#34d399'); toggleSlotBody(slot, false); }
     const nice = slot ? `Camera ${slot.n}` : label;
     addSourceStream(studio.companions.toSource(code, stream, nice, studio.companions.getOrient(code)));
   };
@@ -78,7 +79,11 @@ async function boot() {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
   };
-  studio.companions.onStatus = s => $('companion-status').textContent = s;
+  studio.companions.onStatus = s => {
+    $('companion-status').textContent = s;
+    const m = s.match(/camera (\S+): (lost|failed)/);
+    if (m) { const slot = (studio.slots || []).find(x => x.code === m[1]); if (slot) { slotState(slot, 'waiting'); toggleSlotBody(slot, true); } }
+  };
   (async () => {
     let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
     if (LOCAL_MODE) {
@@ -320,22 +325,35 @@ function addSlotRow(n, code) {
   const row = document.createElement('div');
   row.style.cssText = 'border:1px solid #1e293b; border-radius:8px; padding:8px; margin-top:8px;';
   row.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:12px; color:#7dd3fc; font-weight:700;">CAMERA ${n}</span>
+    <div data-slothead="${n}" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" title="Tap to show or hide the QR code">
+      <span style="font-size:12px; color:#7dd3fc; font-weight:700;">CAMERA ${n} <span data-slotstate="${n}" style="color:#94a3b8; font-weight:600;"></span></span>
       <button data-slotbtn="${n}" style="font-size:11px; padding:4px 8px;">New code</button>
     </div>
-    <div style="margin-top:4px;"><span class="code-big" data-slotcode="${n}">— — — — — —</span></div>
-    <canvas data-slotqr="${n}" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
-    <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" data-sloturl="${n}"></div>`;
+    <div data-slotbody="${n}">
+      <div style="margin-top:4px;"><span class="code-big" data-slotcode="${n}">— — — — — —</span></div>
+      <canvas data-slotqr="${n}" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
+      <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" data-sloturl="${n}"></div>
+    </div>`;
   $slots.appendChild(row);
   const s = { n, code: null, row };
   studio.slots.push(s);
-  row.querySelector(`[data-slotbtn="${n}"]`).onclick = () => genSlotCode(s);
+  row.querySelector(`[data-slotbtn="${n}"]`).onclick = (e) => { e.stopPropagation(); genSlotCode(s); };
+  row.querySelector(`[data-slothead="${n}"]`).onclick = () => toggleSlotBody(s);
   if (code) showSlotCode(s, code);
   return s;
 }
+function toggleSlotBody(s, force) {
+  const body = s.row.querySelector(`[data-slotbody="${s.n}"]`); if (!body) return;
+  const show = force == null ? body.style.display === 'none' : force;
+  body.style.display = show ? '' : 'none';
+}
+function slotState(s, text, color) {
+  const st = s.row.querySelector(`[data-slotstate="${s.n}"]`);
+  if (st) { st.textContent = text ? '· ' + text : ''; st.style.color = color || '#94a3b8'; }
+}
 async function showSlotCode(s, code) {
   s.code = code;
+  slotState(s, 'waiting'); toggleSlotBody(s, true);
   s.row.querySelector(`[data-slotcode="${s.n}"]`).textContent = code.split('').join(' ');
   const qr = s.row.querySelector(`[data-slotqr="${s.n}"]`);
   qr.style.display = 'inline-block';
