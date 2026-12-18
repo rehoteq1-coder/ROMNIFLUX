@@ -27,7 +27,10 @@ function StartPush {
   # (log evidence: "Unknown option 'queue_size'", "Slave muxer #1 failed").
   $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1:fifo_options=drop_pkts_on_overflow=1\:queue_size=200]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
-  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-map','0:v','-map','0:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','60','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1800k','-maxrate','1800k','-bufsize','3600k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
+  # ultrafast: the sender shares one laptop with the studio and the relay;
+  # a lighter encode keeps the RTSP reader ahead of the live rate so the
+  # relay stops discarding frames ("reader is too slow" = the skipping).
+  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-map','0:v','-map','0:a','-vf','fps=30','-c:v','libx264','-preset','ultrafast','-tune','zerolatency','-g','60','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1800k','-maxrate','1800k','-bufsize','3600k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
   Add-Content $pids $p.Id
   return $p
