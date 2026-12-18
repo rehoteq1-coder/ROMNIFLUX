@@ -1,6 +1,6 @@
 /* ROMNIFLUX service worker: keeps the installed app fresh online and usable offline.
    Only same-origin app files are cached; Firebase and relay traffic passes through untouched. */
-const CACHE = 'romniflux-shell-v13';
+const CACHE = 'romniflux-shell-v14';
 const ASSETS = [
   './', './index.html', './companion.html', './display.html', './manifest.webmanifest',
   './src/main.js', './src/engine/season.js', './src/engine/countboard.js?v=2', './src/engine/third.js?v=1', './src/engine/stinger.js?v=1',

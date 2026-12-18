@@ -8,12 +8,12 @@ export function makeVideoEl(stream) {
 }
 
 export async function addCamera(label) {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
   return { label: label || 'Camera', type: 'camera', stream, el: makeVideoEl(stream) };
 }
 
 export async function addDesktop() {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
   stream.getVideoTracks()[0].addEventListener('ended', () => stream.dispatchEvent(new Event('stopped')));
   return { label: 'Screen Share', type: 'desktop', stream, el: makeVideoEl(stream) };
 }
@@ -31,7 +31,17 @@ export async function addFile(label, fileOrUrl) {
   await new Promise((res, rej) => { v.oncanplay = res; v.onerror = rej; });
   try { await v.play(); } catch (err) { /* autoplay refused; first frame still draws */ }
   const stream = v.captureStream(30);
-  return { label: label || 'Media', type: 'file', el: v, stream };
+  /* File audio into the mix without playing over the speakers: the element's
+     sound is rerouted through Web Audio to a capture-only stream. */
+  try {
+    const actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') await actx.resume();
+    const srcNode = actx.createMediaElementSource(v);
+    const dest = actx.createMediaStreamDestination();
+    srcNode.connect(dest);
+    const merged = new MediaStream([...stream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    return { label: label || 'Media', type: 'file', el: v, stream: merged };
+  } catch (err) { return { label: label || 'Media', type: 'file', el: v, stream }; }
 }
 
 export async function listCameras() {
