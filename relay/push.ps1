@@ -10,10 +10,22 @@ $events = Join-Path $dir 'push-events.log'
 function Log($msg) {
   try { Add-Content $events ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue } catch {}
 }
-function StartPush($name, $url) {
-  $log = Join-Path $dir ($name + '.log')
-  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-re','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1200k','-maxrate','1200k','-bufsize','2400k','-c:a','aac','-b:a','128k','-f','flv',$url) -RedirectStandardError $log -PassThru -WindowStyle Hidden
-  Log ("push started pid " + $p.Id + " -> " + $url)
+function ReadDestinations {
+  $urls = @()
+  foreach ($line in (Get-Content $dest)) {
+    if ($line -match '^\s*#' -or $line -notmatch '\|') { continue }
+    $url = ($line -split '\|', 2)[1].Trim()
+    if ($url) { $urls += $url }
+  }
+  return $urls
+}
+function StartPush {
+  $urls = ReadDestinations
+  if ($urls.Count -eq 0) { return $null }
+  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore]$_" }) -join '|'
+  $log = Join-Path $dir 'push.log'
+  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-re','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1200k','-maxrate','1200k','-bufsize','2400k','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
+  Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
   Add-Content $pids $p.Id
   return $p
 }
@@ -29,20 +41,13 @@ function KillRecorded {
 if ($Action -eq 'start') {
   KillRecorded
   if (Test-Path $stopFile) { Remove-Item $stopFile -ErrorAction SilentlyContinue }
-  $jobs = @()
-  foreach ($line in (Get-Content $dest)) {
-    if ($line -match '^\s*#' -or $line -notmatch '\|') { continue }
-    $parts = $line -split '\|', 2
-    $name = ($parts[0] -replace '[^A-Za-z0-9]', '_')
-    $url = $parts[1].Trim()
-    if (-not $url) { continue }
-    try { $jobs += ,@($name, $url, (StartPush $name $url), (Get-Date)) } catch { Log ("push FAILED to start: " + $_.Exception.Message) }
-  }
-  if ($jobs.Count -eq 0) {
+  $job = StartPush
+  if (-not $job) {
     Log ("no valid destination line in destinations.txt; retrying in 30 seconds")
     Start-Sleep -Seconds 30
     return
   }
+  $startedAt = Get-Date
   while ($true) {
     Start-Sleep -Seconds 5
     if (-not (Get-Process -Name mediamtx -ErrorAction SilentlyContinue)) {
@@ -56,17 +61,15 @@ if ($Action -eq 'start') {
       Remove-Item $stopFile -ErrorAction SilentlyContinue
       return
     }
-    for ($i = 0; $i -lt $jobs.Count; $i++) {
-      if ($jobs[$i][2].HasExited) {
-        $life = [int]((Get-Date) - $jobs[$i][3]).TotalSeconds
-        if ($life -lt 15) {
-          Log ("push died after only " + $life + "s (destination or key may be rejected); retrying in 20s")
-          Start-Sleep -Seconds 20
-        } else {
-          Log ("push pid " + $jobs[$i][2].Id + " exited after " + $life + "s; restarting it")
-        }
-        try { $jobs[$i][2] = StartPush $jobs[$i][0] $jobs[$i][1]; $jobs[$i][3] = Get-Date } catch { Log ("push FAILED to restart: " + $_.Exception.Message) }
+    if ($job.HasExited) {
+      $life = [int]((Get-Date) - $startedAt).TotalSeconds
+      if ($life -lt 15) {
+        Log ("push died after only " + $life + "s (destination or key may be rejected); retrying in 20s")
+        Start-Sleep -Seconds 20
+      } else {
+        Log ("push pid " + $job.Id + " exited after " + $life + "s; restarting it")
       }
+      try { $job = StartPush; $startedAt = Get-Date } catch { Log ("push FAILED to restart: " + $_.Exception.Message) }
     }
   }
 } elseif ($Action -eq 'stop') {
