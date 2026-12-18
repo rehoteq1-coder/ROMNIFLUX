@@ -22,10 +22,11 @@ function ReadDestinations {
 function StartPush {
   $urls = ReadDestinations
   if ($urls.Count -eq 0) { return $null }
-  # The colon inside fifo_options must be escaped, or the tee parser treats
-  # queue_size as a stray option for the flv muxer and drops that branch
-  # (log evidence: "Unknown option 'queue_size'", "Slave muxer #1 failed").
-  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1:fifo_options=drop_pkts_on_overflow=1\:queue_size=200]$_" }) -join '|'
+  # Plain flv branches only. The fifo buffering options (use_fifo/fifo_options)
+  # were dropped: on this ffmpeg build their option parsing leaked queue_size
+  # to the flv slave and killed the second branch (log: "Unknown option
+  # 'queue_size'", "Slave muxer #1 failed"). Simple bracket chain, one encode.
+  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
   # ultrafast: the sender shares one laptop with the studio and the relay;
   # a lighter encode keeps the RTSP reader ahead of the live rate so the
