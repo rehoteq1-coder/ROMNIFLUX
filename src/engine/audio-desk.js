@@ -51,7 +51,7 @@ export class AudioDesk {
 
   setGain(id, v) { const ch = this.channels.get(id); if (!ch) return; ch.vol = v; ch.gain.gain.value = ch.muted ? 0 : v; }
   setMuted(id, m) { const ch = this.channels.get(id); if (!ch) return; ch.muted = m; ch.gain.gain.value = m ? 0 : (ch.vol != null ? ch.vol : 1); }
-  isMuted(id, m) { const ch = this.channels.get(id); return !!(ch && ch.muted); }
+  isMuted(id) { const ch = this.channels.get(id); return !!(ch && ch.muted); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
 
   /* RMS level 0..1 for meters; also keeps a decaying peak hold. Returns null
