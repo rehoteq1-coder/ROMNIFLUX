@@ -22,7 +22,7 @@ function ReadDestinations {
 function StartPush {
   $urls = ReadDestinations
   if ($urls.Count -eq 0) { return $null }
-  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1]$_" }) -join '|'
+  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1:fifo_options=drop_pkgs_on_overflow=1]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
   $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-re','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','900k','-maxrate','900k','-bufsize','1800k','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
