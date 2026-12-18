@@ -22,7 +22,10 @@ function ReadDestinations {
 function StartPush {
   $urls = ReadDestinations
   if ($urls.Count -eq 0) { return $null }
-  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1:fifo_options=drop_pkts_on_overflow=1:queue_size=200]$_" }) -join '|'
+  # The colon inside fifo_options must be escaped, or the tee parser treats
+  # queue_size as a stray option for the flv muxer and drops that branch
+  # (log evidence: "Unknown option 'queue_size'", "Slave muxer #1 failed").
+  $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore:use_fifo=1:fifo_options=drop_pkts_on_overflow=1\:queue_size=200]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
   $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-map','0:v','-map','0:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','60','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1800k','-maxrate','1800k','-bufsize','3600k','-x264-params','nal-hrd=cbr:force-cfr=1','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
