@@ -685,6 +685,7 @@ $('go-live').onclick = async () => {
   if (!studio.dests.length) log('tip: add a destination first, or GO LIVE to test the relay only');
   if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
   try {
+    await studio.audio.init();
     await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim() });
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
