@@ -24,7 +24,7 @@ function StartPush {
   if ($urls.Count -eq 0) { return $null }
   $chain = ($urls | ForEach-Object { "[f=flv:onfail=ignore]$_" }) -join '|'
   $log = Join-Path $dir 'push.log'
-  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-re','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','1200k','-maxrate','1200k','-bufsize','2400k','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
+  $p = Start-Process -FilePath $ff -ArgumentList @('-hide_banner','-nostats','-loglevel','info','-rtsp_transport','tcp','-use_wallclock_as_timestamps','1','-fflags','+genpts','-i',$src,'-re','-f','lavfi','-i','anullsrc=r=44100:cl=stereo','-map','0:v','-map','1:a','-vf','fps=30','-c:v','libx264','-preset','veryfast','-tune','zerolatency','-g','50','-force_key_frames','expr:gte(t,n_forced*2)','-pix_fmt','yuv420p','-b:v','900k','-maxrate','900k','-bufsize','1800k','-c:a','aac','-b:a','128k','-f','tee',$chain) -RedirectStandardError $log -PassThru -WindowStyle Hidden
   Log ("push started pid " + $p.Id + " -> " + ($urls -join ' AND '))
   Add-Content $pids $p.Id
   return $p
