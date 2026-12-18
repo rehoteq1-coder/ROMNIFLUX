@@ -52,6 +52,13 @@
   #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
   .bus { display:flex; gap:8px; align-items:center; padding:10px 18px; background:var(--surface); border-top:1px solid var(--rim); }
   #take-btn { background:var(--cyan); color:#001018; font-weight:800; padding:10px 26px; }
+.mv-tile { position:relative; border-radius:6px; overflow:hidden; border:2px solid #26304a; cursor:pointer; background:#0d1020; }
+.mv-tile:hover { border-color:#67e8f9; }
+.mv-tile.on-program { border-color:var(--live); }
+.mv-tile.on-preview { border-color:var(--cyan); }
+.mv-tile canvas { display:block; width:160px; height:90px; }
+.mv-badge { position:absolute; top:3px; left:3px; font-size:9px; font-weight:800; padding:1px 4px; border-radius:3px; background:rgba(0,0,0,.65); }
+.mv-name { position:absolute; bottom:0; left:0; right:0; font-size:10px; background:rgba(0,0,0,.65); color:#cbd5e1; padding:1px 4px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .trans-group { display:flex; gap:6px; }
   #tbar { flex:1; }
   .badge { font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--rim); color:var(--t3); }
@@ -325,6 +332,8 @@
       <canvas id="preview-canvas" width="640" height="360" style="width:260px; border-radius:8px; background:#0d1020; border:1px solid #26304a;"></canvas>
       <div class="muted" style="font-size:11px; max-width:230px;">PREVIEW<br>what TAKE puts on air. PRV a source, check it here first, then TAKE.</div>
     </div>
+    <div class="muted" style="margin-top:14px;">SOURCES &mdash; tap a screen to send it to program</div>
+    <div id="multiview" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; justify-content:center;"></div>
   </div>
   <div class="col">
     <div class="panel-h">Transition</div>
@@ -432,7 +441,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=34"></script>
+<script type="module" src="src/main.js?v=35"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
