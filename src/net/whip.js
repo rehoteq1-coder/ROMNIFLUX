@@ -23,6 +23,18 @@ export class WhipPublisher {
     const vs = canvas.captureStream(30);
     vs.getVideoTracks().forEach(t => pc.addTrack(t, vs));
     if (audioStream) audioStream.getAudioTracks().forEach(t => pc.addTrack(t, audioStream));
+    /* Sharper on air: hold the WebRTC encoder at a real bitrate and prefer
+       resolution over frame rate, so text and small print stay crisp. */
+    try {
+      const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (sender) {
+        const prm = sender.getParameters();
+        prm.degradationPreference = 'maintain-resolution';
+        if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+        prm.encodings[0].maxBitrate = 2500000;
+        await sender.setParameters(prm);
+      }
+    } catch (e) { /* browser defaults are fine */ }
     const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
     await pc.setLocalDescription(offer);
     await this._iceDone(pc);
