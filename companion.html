@@ -67,7 +67,7 @@ const LOCAL = location.protocol === 'http:';
 const ICE = { iceServers: LOCAL ? [] : [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
-let oid = null, answerCb = null, iceCb = null, base = null;
+let oid = null, answerCb = null, iceCb = null, base = null, staleTimer = null;
 
 function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
 
@@ -185,6 +185,7 @@ async function pairFirebase() {
   answerCb = snap => {
     const ans = snap.val();
     if (ans && ans.oid === oid && pc && pc.signalingState === 'have-local-offer') {
+      clearTimeout(staleTimer);
       pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp })).then(() => {
         const st = videoTrack.getSettings();
         status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
@@ -197,6 +198,11 @@ async function pairFirebase() {
     if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
   };
   base.child('studio_ice').on('child_added', iceCb);
+  clearTimeout(staleTimer);
+  staleTimer = setTimeout(() => {
+    if (pc && pc.signalingState === 'have-local-offer')
+      status('Still waiting for the studio\u2026 check the code matches the one on the studio screen exactly, and that the studio is open.', '');
+  }, 20000);
 }
 
 /* LAN-only pairing against the studio laptop's little server. */

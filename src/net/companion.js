@@ -16,6 +16,19 @@ const FB_CONFIG = {
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 const ICE_LOCAL = { iceServers: [] };   // same WiFi: direct connection, no STUN needed
 
+/* Firebase push ids carry their own timestamp in the first 8 characters. */
+function pushTime(pid) {
+  const AL = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let t = 0;
+  pid = String(pid).replace(/^-/, '');
+  for (let i = 0; i < 8 && i < pid.length; i++) {
+    const ix = AL.indexOf(pid[i]);
+    if (ix < 0) return 0;
+    t = t * 64 + ix;
+  }
+  return t;
+}
+
 export class CompanionHub {
   constructor(hooks = {}, opts = {}) {
     this.onStream = hooks.onStream || (() => {});
@@ -151,6 +164,31 @@ export class CompanionHub {
   /* LAN-only pairing: the phone posts its offer to the little server running on
      the studio laptop, the studio answers the same way. No Firebase, no STUN,
      nothing leaves the church WiFi. */
+  /* Phones that paired onto a code no studio is listening on (a stale code
+     after a reload, a typo, or the studio that made it is closed). Report the
+     fresh ones so the operator can adopt them with one click. */
+  watchStrays(onStrays, maxAgeMs = 10 * 60 * 1000) {
+    if (this.mode !== 'firebase') return;
+    this.init().then(() => {
+      this.db.ref('omniflux/sessions').on('value', (snap) => {
+        const all = snap.val() || {};
+        const strays = [];
+        for (const code of Object.keys(all)) {
+          const ses = all[code];
+          const offer = ses && ses.companion_offer;
+          if (!offer || !offer.sdp || ses.studio_answer) continue;
+          if (this.listening.has(code)) continue;
+          let newest = 0;
+          const ice = ses.companion_ice || {};
+          for (const pid of Object.keys(ice)) newest = Math.max(newest, pushTime(pid));
+          if (!newest || Date.now() - newest > maxAgeMs) continue;
+          strays.push({ code, device: offer.device || 'Phone' });
+        }
+        onStrays(strays);
+      }, () => {});
+    }).catch(() => {});
+  }
+
   _listenLocal(code) {
     const seen = { oid: null };
     const tick = async () => {

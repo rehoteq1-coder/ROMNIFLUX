@@ -406,6 +406,63 @@ try {
   });
 } catch (e) {}
 
+/* A phone that paired onto a code no camera slot here listens on: surface it
+   and adopt it with one click, instead of the phone hanging on "Reaching the
+   studio…" forever. */
+studio.strayRows = {};
+studio.strayDismissed = new Set();
+studio.companions.watchStrays((strays) => {
+  const live = new Set();
+  for (const { code, device } of strays) {
+    live.add(code);
+    if (studio.strayDismissed.has(code) || studio.strayRows[code]) continue;
+    if (studio.slots.some(s => s.code === code)) continue;
+    studio.strayRows[code] = buildStrayRow(code, device);
+  }
+  for (const code of Object.keys(studio.strayRows)) {
+    if (!live.has(code)) { studio.strayRows[code].remove(); delete studio.strayRows[code]; }
+  }
+});
+
+function buildStrayRow(code, device) {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'border:1px dashed #f59e0b; border-radius:8px; padding:8px 10px; margin-top:8px; font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;';
+  const label = document.createElement('span');
+  label.style.cssText = 'color:#fbbf24;';
+  label.textContent = `${device} joined on code ${code}, but no camera slot here is listening on it.`;
+  const btns = document.createElement('span');
+  btns.style.cssText = 'white-space:nowrap; display:flex; gap:6px;';
+  const adopt = document.createElement('button');
+  adopt.textContent = 'Adopt it';
+  adopt.onclick = async () => {
+    if (studio.slots.length >= 4) { log('up to 4 camera slots — clear one first'); return; }
+    clearStray(code);
+    const s = addSlotRow(studio.slots.length + 1, null);
+    try {
+      await studio.companions.openSession(code);
+      await showSlotCode(s, code);
+      log(`adopted phone on code ${code} (camera slot ${s.n})`);
+    } catch (e) {
+      log('adopt failed: ' + e.message);
+      s.row.remove();
+      studio.slots = studio.slots.filter((x) => x !== s);
+    }
+  };
+  const dismiss = document.createElement('button');
+  dismiss.textContent = 'Dismiss';
+  dismiss.onclick = () => clearStray(code);
+  btns.append(adopt, dismiss);
+  wrap.append(label, btns);
+  $slots.appendChild(wrap);
+  return wrap;
+}
+function clearStray(code) {
+  studio.strayDismissed.add(code);
+  const r = studio.strayRows[code];
+  if (r) r.remove();
+  delete studio.strayRows[code];
+}
+
 function drawQr(canvas, text) {
   canvas.style.display = 'inline-block';
   const qr = window.qrcode(0, 'M');
