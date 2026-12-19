@@ -107,7 +107,7 @@
       g.fillStyle = '#ffffff';
       for (const p of SPARKS) { g.globalAlpha = p.a; g.beginPath(); g.arc(p.x * W, p.y * H, p.r, 0, Math.PI * 2); g.fill(); }
       if (c.key === 'yuletide') {
-        const cs = Math.max(24, H * 0.06);
+        const cs = Math.max(24, H * 0.22); /* TEMP TEST */
         this.drawCap(g, W - m - cs * 3.2, m + cs * 1.32, cs, 0.35);
       }
       g.restore();
@@ -125,7 +125,7 @@
       g.bezierCurveTo(-s * 0.56, -s * 0.95, s * 0.02, -s * 1.26, s * 0.36, -s * 1.1);
       g.bezierCurveTo(s * 0.14, -s * 0.82, s * 0.3, -s * 0.48, s * 0.46, 0);
       g.closePath();
-      g.fillStyle = '#d3242e'; g.fill();
+      g.fillStyle = '#00ff00'; g.fill(); /* TEMP TEST */
       g.beginPath();
       g.moveTo(s * 0.1, -s * 0.02);
       g.bezierCurveTo(s * 0.22, -s * 0.5, s * 0.26, -s * 0.72, s * 0.36, -s * 1.1);
