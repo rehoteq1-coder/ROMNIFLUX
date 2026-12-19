@@ -20,7 +20,13 @@
   body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
   header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
   header > * { flex-shrink:0; }
-  header > * { outline:2px solid lime; outline-offset:-2px; }
+  header > canvas { outline:6px solid red; outline-offset:-3px; }
+  header > video { outline:6px solid orange; outline-offset:-3px; }
+  header > img { outline:6px solid #0066ff; outline-offset:-3px; }
+  header > div { outline:6px solid magenta; outline-offset:-3px; }
+  header > span:not(.logo):not(.muted):not([style]) { outline:6px solid cyan; outline-offset:-3px; }
+  header > button { outline:6px solid #0f0; outline-offset:-3px; }
+  header > input { outline:6px solid yellow; outline-offset:-3px; }
 
   header .logo, header .muted { white-space:nowrap; }
   .logo { color:var(--cyan); font-weight:800; letter-spacing:2px; }
