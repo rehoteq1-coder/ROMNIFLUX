@@ -106,8 +106,36 @@
       // gentle sparkle field
       g.fillStyle = '#ffffff';
       for (const p of SPARKS) { g.globalAlpha = p.a; g.beginPath(); g.arc(p.x * W, p.y * H, p.r, 0, Math.PI * 2); g.fill(); }
+      if (c.key === 'yuletide') {
+        const cs = Math.max(24, H * 0.06);
+        this.drawCap(g, W - m - cs * 0.55, m + cs * 1.32, cs, 0.35);
+      }
       g.restore();
       return true;
+    },
+    /* Santa cap painted straight onto the board canvas, so every board on air
+       wears one during Yuletide: red cone, fur brim, pom, gently tilted. */
+    drawCap(g, cx, baseY, s, tilt) {
+      g.save();
+      g.translate(cx, baseY);
+      g.rotate(tilt || 0);
+      g.beginPath();
+      g.moveTo(-s * 0.46, 0);
+      g.bezierCurveTo(-s * 0.56, -s * 0.95, s * 0.02, -s * 1.26, s * 0.36, -s * 1.1);
+      g.bezierCurveTo(s * 0.14, -s * 0.82, s * 0.3, -s * 0.48, s * 0.46, 0);
+      g.closePath();
+      g.fillStyle = '#d3242e'; g.fill();
+      g.beginPath();
+      g.moveTo(s * 0.1, -s * 0.02);
+      g.bezierCurveTo(s * 0.22, -s * 0.5, s * 0.26, -s * 0.72, s * 0.36, -s * 1.1);
+      g.bezierCurveTo(s * 0.44, -s * 0.6, s * 0.48, -s * 0.28, s * 0.46, -s * 0.02);
+      g.closePath();
+      g.fillStyle = 'rgba(120,10,18,0.55)'; g.fill();
+      g.fillStyle = '#ffffff';
+      if (g.roundRect) { g.beginPath(); g.roundRect(-s * 0.56, -s * 0.22, s * 1.12, s * 0.28, s * 0.14); g.fill(); }
+      else g.fillRect(-s * 0.56, -s * 0.22, s * 1.12, s * 0.28);
+      g.beginPath(); g.arc(s * 0.38, -s * 1.12, s * 0.16, 0, Math.PI * 2); g.fill();
+      g.restore();
     },
   };
 })();

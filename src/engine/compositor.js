@@ -38,7 +38,7 @@ export class Compositor {
        on air moves, hold ~12fps; recordings and the projector feed stay
        alive, the laptop stays cool. */
     const loop = (now) => {
-      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : (this._decorAnimating() ? 40 : 80);
+      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && this.logo.spin)) ? 40 : 80);
       if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
       this._raf = requestAnimationFrame(loop);
     };
@@ -412,7 +412,15 @@ export class Compositor {
     else { x = cw - w2 - pad; y = ch - h2 - pad - lift; }
     ctx.save();
     ctx.globalAlpha = 0.95;
-    ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+    if (this.logo.spin) {
+      /* Slow spin: one full turn every 20 seconds around the logo's centre. */
+      const ang = (performance.now() / 1000) * (Math.PI * 2 / 20);
+      ctx.translate(Math.round(x + w2 / 2), Math.round(y + h2 / 2));
+      ctx.rotate(ang);
+      ctx.drawImage(img, -w2 / 2, -h2 / 2, w2, h2);
+    } else {
+      ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+    }
     ctx.restore();
   }
 

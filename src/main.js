@@ -579,7 +579,7 @@ $('season-decor').onchange = () => applyDecor();
 const LOGO_KEY = 'romniflux.logo';
 const logoMeta = { img: null };
 function logoState() {
-  let s = { data: '', pos: 'bottom-right', size: 10, on: false };
+  let s = { data: '', pos: 'bottom-right', size: 10, spin: 0, on: false };
   try { s = { ...s, ...(JSON.parse(lsGet(LOGO_KEY) || 'null') || {}) }; } catch (e) {}
   return s;
 }
@@ -588,8 +588,9 @@ function applyLogo(show) {
   if (show !== undefined) s.on = show;
   s.pos = $('logo-pos').value;
   s.size = Number($('logo-size').value);
+  s.spin = Number($('logo-spin').value) || 0;
   try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (e) {}
-  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size } : null);
+  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size, spin: s.spin } : null);
   if (s.on && !logoMeta.img && s.data) {
     const im = new Image();
     im.onload = () => { logoMeta.img = im; paint(); };
@@ -611,7 +612,7 @@ $('logo-file').addEventListener('change', (e) => {
     const im = new Image();
     im.onload = () => {
       logoMeta.img = im;
-      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size });
+      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin });
       log('church logo loaded (' + Math.round(f.size / 1024) + ' KB)');
     };
     im.onerror = () => log('that file is not a readable image');
@@ -621,6 +622,7 @@ $('logo-file').addEventListener('change', (e) => {
 });
 $('logo-pos').addEventListener('change', () => { if (logoState().on) applyLogo(true); });
 $('logo-size').addEventListener('input', () => { if (logoState().on) applyLogo(true); });
+$('logo-spin').addEventListener('change', () => { if (logoState().on) applyLogo(true); });
 $('logo-toggle').onclick = () => applyLogo(!logoState().on);
 {
   const s = tickerState();
@@ -636,6 +638,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   const s = logoState();
   $('logo-pos').value = s.pos || 'bottom-right';
   $('logo-size').value = String(s.size || 10);
+  $('logo-spin').value = String(s.spin || 0);
   $('logo-toggle').textContent = s.on ? 'Hide logo' : 'Show logo';
   if (s.data) $('logo-name').textContent = 'Logo saved';
   if (s.on && s.data) {
