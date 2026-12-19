@@ -25,6 +25,10 @@ export class Compositor {
     this.frames = 0;
     this.previewCanvas = null;   // small monitor showing the preview bus before TAKE
     this.upnext = null;          // 'Up Next' announcement card
+    this.decor = null;           // festive season decor {level:'gentle'|'full'}
+    this._decoRects = [];
+    this._snow = null;
+    this._snowT = 0;
   }
 
   start() {
@@ -34,7 +38,7 @@ export class Compositor {
        on air moves, hold ~12fps; recordings and the projector feed stay
        alive, the laptop stays cool. */
     const loop = (now) => {
-      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : 80;
+      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : (this._decorAnimating() ? 40 : 80);
       if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
       this._raf = requestAnimationFrame(loop);
     };
@@ -227,6 +231,7 @@ export class Compositor {
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText('LIVE', x + 52, y + hgt / 2 + 1);
+      this._decoRects.push({ kind: 'live', x, y, w, h: hgt });
     }
     if (!title && !sub) return;
     const fit = (text, weight, size, maxW) => {
@@ -256,6 +261,7 @@ export class Compositor {
         ctx.fillStyle = S ? S.sub : '#a5b4fc'; ctx.textAlign = 'center';
         ctx.fillText(sub, cw / 2, y0 + 100);
       }
+      this._decoRects.push({ kind: 'card', x: 0, y: y0, w: cw, h: bh });
       ctx.textAlign = 'left'; return;
     }
     if (t.mode === 'bug') {
@@ -295,6 +301,7 @@ export class Compositor {
         ctx.fillStyle = S ? S.edge : '#22d3ee';
         ctx.fillText(sub, x + pad + 8, by);
       }
+      this._decoRects.push({ kind: 'card', x, y, w, h });
       ctx.restore();
       return;
     }
@@ -318,6 +325,7 @@ export class Compositor {
       ctx.fillText(sub, tx, y0 + (top ? 90 : 100));
     }
     ctx.textBaseline = 'alphabetic';
+    this._decoRects.push({ kind: 'card', x: 0, y: y0, w: cw * 0.62, h: barH });
   }
 
   _drawBars(ctx, cw = this.canvas.width, ch = this.canvas.height) {
@@ -327,6 +335,7 @@ export class Compositor {
   }
 
   render() {
+    this._decoRects = [];
     this._renderFrame();
     const ov = this.overlay != null ? this.sources.get(this.overlay) : null;
     if (ov && ov.el) this._drawSource(this.ctx, ov, 1, null);
@@ -334,6 +343,7 @@ export class Compositor {
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
     if (this.upnext) this._drawUpNext(this.ctx);
+    if (this.decor && this._seasonKey() !== 'ordinary') this._drawSeasonDecor(this.ctx);
     if (this.previewCanvas) this._renderPreviewBus();
     if (this.onframe) { try { this.onframe(); } catch (e) {} }
   }
@@ -357,6 +367,7 @@ export class Compositor {
     const chipW = lw + 28, w = chipW + 14 + tw + 26, h = 64;
     const y0 = ch - h - ((this.ticker && this.ticker.on) ? 78 : 28);
     const x = -w + (28 + w) * ease;
+    this._decoRects.push({ kind: 'chip', x, y: y0, w, h });
     ctx.save();
     ctx.globalAlpha = ease;
     ctx.fillStyle = 'rgba(10,10,28,.85)';
@@ -437,6 +448,7 @@ export class Compositor {
     ctx.beginPath(); ctx.rect(lw, y0, cw - lw, h); ctx.clip();
     let x = cw - off;
     while (x < cw) { ctx.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
+    this._decoRects.push({ kind: 'ticker', x: 0, y: y0, w: cw, h });
     ctx.restore();
     ctx.restore();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -474,6 +486,126 @@ export class Compositor {
       overlay: this.overlay,
       transition: { ...this.transition }
     };
+  }
+
+
+  /* ---- Festive season decor ------------------------------------------
+     Animated Christmas dressing on the program output: twinkling lights on
+     the info ticker, drifting snow on the title bars and cards, a pulsing
+     glow on the LIVE badge, sparkles on the Up Next chip and a sprig on each
+     card. level 'full' also snows softly across the whole picture; 'gentle'
+     keeps it to the graphics only; 'off' clears it. Drives the render loop
+     a little faster while it animates, still far below the 60fps video rate. */
+  setDecor(d) { this.decor = d && d.level && d.level !== 'off' ? { ...d } : null; this._snow = null; this.render(); }
+  _seasonKey() { try { return window.Season && Season.cur().key ? Season.cur().key : 'ordinary'; } catch (e) { return 'ordinary'; } }
+  _decorAnimating() {
+    if (!this.decor || this._seasonKey() === 'ordinary') return false;
+    if (this.decor.level === 'full') return true;
+    return !!(this.text || this.upnext);
+  }
+  _drawSeasonDecor(ctx) {
+    const key = this._seasonKey(), now = performance.now();
+    for (const r of (this._decoRects || [])) {
+      if (r.kind === 'live') this._decoBadge(ctx, r, now, key);
+      else if (r.kind === 'ticker') this._decoTicker(ctx, r, now, key);
+      else if (r.kind === 'chip') this._decoChip(ctx, r, now, key);
+      else this._decoCard(ctx, r, now, key);
+    }
+    if (this.decor.level === 'full') this._decoSnowfall(ctx, now);
+  }
+  _decoStar(ctx, x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i, rr = i % 2 ? r * 0.38 : r; const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+    ctx.closePath(); ctx.fill();
+  }
+  _decoSprig(ctx, x, y, now, key) {
+    const tw = 0.75 + 0.25 * Math.sin(now / 400);
+    ctx.save(); ctx.translate(x, y);
+    if (key === 'yuletide') {
+      ctx.fillStyle = '#16a34a'; ctx.globalAlpha = 0.95;
+      for (const s of [-1, 1]) {
+        ctx.save(); ctx.rotate(s * 0.55);
+        ctx.beginPath(); ctx.ellipse(7, 0, 8, 3.2, s * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = '#ef4444';
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc((i - 1) * 4, 2, 2.4, 0, Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.fillStyle = '#fde047'; ctx.globalAlpha = tw;
+      this._decoStar(ctx, 0, 0, 6);
+    }
+    ctx.restore();
+  }
+  _decoCard(ctx, r, now, key) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    ctx.fillStyle = '#ffffff';
+    const n = Math.max(4, Math.round(r.w / 110));
+    for (let i = 0; i < n; i++) {
+      const x = r.x + ((i * 137.5 + now / 1000 * (10 + (i % 4) * 6)) % (r.w + 40)) - 20;
+      const y = r.y + ((i * 53.7 + now / 1000 * (14 + (i % 5) * 6)) % (r.h + 14)) - 7;
+      ctx.globalAlpha = 0.26 + 0.14 * Math.sin(now / 700 + i * 1.7);
+      ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3) * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    this._decoSprig(ctx, r.x + r.w - 16, r.y + 2, now, key);
+    ctx.restore();
+  }
+  _decoBadge(ctx, r, now, key) {
+    ctx.save();
+    ctx.strokeStyle = window.Season ? Season.accent : '#fbbf24';
+    ctx.globalAlpha = 0.35 + 0.3 * (0.5 + 0.5 * Math.sin(now / 350));
+    ctx.lineWidth = 2.5;
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 12); ctx.stroke(); }
+    const cols = key === 'yuletide' ? ['#ef4444', '#22c55e', '#fde047'] : ['#fde047', '#93c5fd'];
+    ctx.lineWidth = 1;
+    for (let i = 0; i < cols.length; i++) {
+      const bx = r.x + 16 + i * ((r.w - 32) / Math.max(1, cols.length - 1));
+      ctx.globalAlpha = 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(now / 300 + i * 1.3));
+      ctx.fillStyle = cols[i]; ctx.beginPath(); ctx.arc(bx, r.y - 4, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  _decoTicker(ctx, r, now, key) {
+    const cols = key === 'yuletide' ? ['#ef4444', '#fde047', '#22c55e', '#fde047'] : ['#fde047', '#93c5fd', '#fde047'];
+    const step = 34, n = Math.ceil(r.w / step);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,255,255,0.5)'; ctx.shadowBlur = 5;
+    for (let i = 0; i < n; i++) {
+      ctx.globalAlpha = 0.45 + 0.5 * (0.5 + 0.5 * Math.sin(now / 260 + i * 0.85));
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath(); ctx.arc(8 + i * step, r.y + 8, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  _decoChip(ctx, r, now, key) {
+    ctx.save(); ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 5; i++) {
+      const a = 0.5 + 0.5 * Math.sin(now / 240 + i * 1.9);
+      if (a < 0.55) continue;
+      ctx.globalAlpha = (a - 0.55) * 1.6;
+      const x = r.x + 14 + ((i * 61) % Math.max(10, r.w - 28));
+      const y = r.y + 8 + ((i * 29) % Math.max(6, r.h - 16));
+      this._decoStar(ctx, x, y, 2.4);
+    }
+    ctx.restore();
+  }
+  _decoSnowfall(ctx, now) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    if (!this._snow) {
+      let s = 987654321;
+      const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      this._snow = [];
+      for (let i = 0; i < 110; i++) this._snow.push({ x: rnd(), y: rnd(), r: 1.1 + rnd() * 2.6, sp: 16 + rnd() * 40, dr: (rnd() - 0.5) * 26, ph: rnd() * 6.28, a: 0.3 + rnd() * 0.55 });
+    }
+    const dt = Math.min(0.12, (now - (this._snowT || now)) / 1000); this._snowT = now;
+    ctx.save(); ctx.fillStyle = '#ffffff';
+    for (const f of this._snow) {
+      f.y = (f.y + (f.sp * dt) / ch) % 1;
+      f.x = (f.x + (f.dr * dt) / cw + 1) % 1;
+      ctx.globalAlpha = f.a * (0.72 + 0.28 * Math.sin(now / 520 + f.ph));
+      ctx.beginPath(); ctx.arc(f.x * cw, f.y * ch, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   /* Program output as a live stream (for recording / display / WHIP). */

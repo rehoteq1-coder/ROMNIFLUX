@@ -1,14 +1,14 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=6';
+import { Compositor } from './engine/compositor.js?v=7';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=11';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=12';
 import { HYMNS } from './hymnbook.js';
-import { BibleBoard } from './engine/bibleboard.js?v=10';
-import { MessageBoard } from './engine/messageboard.js?v=4';
+import { BibleBoard } from './engine/bibleboard.js?v=11';
+import { MessageBoard } from './engine/messageboard.js?v=5';
 import { CountdownBoard } from './engine/countboard.js?v=2';
-import { LowerThirdBoard } from './engine/third.js?v=1';
+import { LowerThirdBoard } from './engine/third.js?v=2';
 import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
@@ -155,13 +155,13 @@ function wireStyle(kind, fontId, sizeId, valId, attr, panelId) {
 function wireBoardBg(kind, selId, colId, rngId, valId) {
   const sel = $(selId), col = $(colId), rng = $(rngId), val = $(valId);
   const st = boardStyle(kind);
-  const mode = st.bg === 'none' ? 'none' : (st.bg && st.bg !== 'brand' ? 'solid' : 'brand');
+  const mode = st.bg === 'none' ? 'none' : st.bg === 'faded' ? 'faded' : (st.bg && st.bg !== 'brand' ? 'solid' : 'brand');
   sel.value = mode;
   col.value = (st.bg && st.bg !== 'brand' && st.bg !== 'none') ? st.bg : (st.bgColor || '#1e1b4b');
   rng.value = st.bgAlpha != null ? st.bgAlpha : 100; val.textContent = rng.value;
   const apply = () => {
     const patch = { bgColor: col.value, bgAlpha: Number(rng.value) };
-    patch.bg = sel.value === 'brand' ? 'brand' : sel.value === 'none' ? 'none' : col.value;
+    patch.bg = sel.value === 'brand' ? 'brand' : sel.value === 'none' ? 'none' : sel.value === 'faded' ? 'faded' : col.value;
     val.textContent = rng.value;
     applyStyle(kind, patch);
   };
@@ -198,10 +198,30 @@ function renderMultiview(st) {
       <span class="mv-name">${s.label}</span>
     </div>`).join('') || '<div class="muted" style="font-size:12px;">Connect a camera, file or board and it shows here.</div>';
 }
+/* One camera mode: when the operator sends a board (hymn, Bible, message,
+   countdown, lower third, stinger) to program while a live camera sits on
+   program, float the board OVER the camera instead of cutting the camera
+   away. The classic full-screen cut stays available via the dropdown. */
+const BOARD_TYPES = ['hymn', 'bible', 'message', 'countdown', 'lowerthird', 'stinger'];
+const OVER_MODE_KEY = 'romniflux.overmode';
+function boardOverMode() { try { return lsGet(OVER_MODE_KEY) || 'float'; } catch (e) { return 'float'; } }
+function takeToProgram(id) {
+  const src = studio.comp.sources.get(id);
+  const pg = studio.comp.sources.get(studio.comp.program);
+  if (src && BOARD_TYPES.includes(src.type) && pg && (pg.type === 'camera' || pg.type === 'companion') && boardOverMode() === 'float' && studio.comp.overlay !== id) {
+    studio.comp.setOverlay(id); renderSources();
+    log('one camera: ' + (src.label || 'board') + ' floated over the camera');
+    return;
+  }
+  studio.comp.setProgram(id);
+  log('program: ' + (studio.comp.sources.get(id)?.label || id));
+}
+$('board-over-mode').onchange = () => { try { lsSet(OVER_MODE_KEY, $('board-over-mode').value); } catch (e) {} log($('board-over-mode').value === 'float' ? 'one camera mode: boards float over the camera' : 'boards replace the picture'); };
+
 $('multiview').addEventListener('click', e => {
   const t = e.target.closest('.mv-tile'); if (!t) return;
   const id = Number(t.dataset.mv); if (!id) return;
-  studio.comp.setProgram(id); log('program: ' + (studio.comp.sources.get(id)?.label || id));
+  takeToProgram(id);
 });
 $('source-list').addEventListener('click', e => {
   if (!e.target.closest('button')) {          // clicking the row/thumbnail = preview it
@@ -211,13 +231,13 @@ $('source-list').addEventListener('click', e => {
   }
   const b = e.target.closest('button'); if (!b) return;
   const id = Number(b.dataset.id);
-  if (b.dataset.act === 'pgm') studio.comp.setProgram(id);
+  if (b.dataset.act === 'pgm') takeToProgram(id);
   if (b.dataset.act === 'prv') studio.comp.setPreview(id);
   if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
-    if (studio.thirdBoards && studio.thirdBoards.has(id)) { studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
+    if (studio.thirdBoards && studio.thirdBoards.has(id)) { const tb = studio.thirdBoards.get(id); if (tb && tb.board && tb.board.stop) tb.board.stop(); studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
     if (studio.stingerBoards && studio.stingerBoards.has(id)) { studio.stingerBoards.get(id).board.stop(); studio.stingerBoards.delete(id); if (stingerActiveId === id) stingerActiveId = [...studio.stingerBoards.keys()][0] || null; }
     studio.hymnBoards.delete(id); studio.bibleBoards.delete(id); studio.messageBoards.delete(id); renderSources(); refreshHymnPanel(); refreshMessagePanel(); refreshCountdownPanel(); refreshThirdPanel(); refreshStingerPanel(); }
 });
@@ -539,6 +559,20 @@ function applySeason(quiet) {
 }
 $('season-pick').onchange = () => { Season.setPick($('season-pick').value); applySeason(); };
 
+/* Festive decor on air: animated Christmas dressing over the graphics.
+   gentle = twinkling lights, snow and sprigs on the titles, ticker and
+   stickers; full = that plus a soft snowfall across the whole picture. */
+const DECOR_KEY = 'romniflux.decor';
+function decorLevel() { try { return lsGet(DECOR_KEY) || 'gentle'; } catch (e) { return 'gentle'; } }
+function applyDecor(quiet) {
+  const lv = $('season-decor').value;
+  try { lsSet(DECOR_KEY, lv); } catch (e) {}
+  if (studio.comp && studio.comp.setDecor) studio.comp.setDecor({ level: lv });
+  if (!quiet) log('festive decor: ' + (lv === 'off' ? 'off' : lv === 'full' ? 'titles + snowfall' : 'titles only'));
+}
+$('season-decor').onchange = () => applyDecor();
+
+
 /* Church logo: uploaded once, sits on the program output in a chosen corner.
    Stored locally in the browser, so it survives reloads and works offline. */
 const LOGO_KEY = 'romniflux.logo';
@@ -593,6 +627,9 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('ticker-speed').value = String(s.speed || 110);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
+  try { $('season-decor').value = decorLevel(); } catch (e) {}
+  try { if (studio.comp.setDecor) studio.comp.setDecor({ level: decorLevel() }); } catch (e) {}
+  try { $('board-over-mode').value = boardOverMode(); } catch (e) {}
 }
 {
   const s = logoState();

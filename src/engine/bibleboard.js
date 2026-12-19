@@ -111,7 +111,7 @@ export class BibleBoard {
   _shadowOn() {
     const bg = this.st && this.st.bg != null ? this.st.bg : 'brand';
     const a = this.st && this.st.bgAlpha != null ? Number(this.st.bgAlpha) : 100;
-    return bg === 'none' || a < 100;
+    return bg === 'none' || bg === 'faded' || a < 100;
   }
   /* Background modes: 'brand' purple gradient (default), any colour, or
      'none' = fully transparent, so text floats straight over camera video.
@@ -122,6 +122,19 @@ export class BibleBoard {
     const a = Math.max(0, Math.min(100, st.bgAlpha != null ? Number(st.bgAlpha) : 100)) / 100;
     const bg = st.bg != null ? st.bg : 'brand';
     if (bg === 'none' || a <= 0) return;
+    if (bg === 'faded') {
+      /* CNN/BBC-style translucent panel for casting text over the live
+         camera: a soft dark base for contrast, then the brand or season
+         colour at just over half strength, with a gentle dark edge so the
+         words stay readable against bright daylight shots. */
+      g.fillStyle = 'rgba(5,6,18,0.5)'; g.fillRect(0, 0, W, H);
+      g.save(); g.globalAlpha = 0.55 * a;
+      if (window.Season && Season.paintBoardBg(g, W, H)) { g.restore(); this._fadedVignette(g, W, H); return; }
+      const grad = g.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
+      g.fillStyle = grad; g.fillRect(0, 0, W, H);
+      g.restore(); this._fadedVignette(g, W, H); return;
+    }
     g.save(); g.globalAlpha = a;
     if (bg === 'brand') {
       if (window.Season && Season.paintBoardBg(g, W, H)) return;
@@ -131,6 +144,12 @@ export class BibleBoard {
     } else g.fillStyle = bg;
     g.fillRect(0, 0, W, H);
     g.restore();
+  }
+  _fadedVignette(g, W, H) {
+    const v = g.createLinearGradient(0, 0, 0, H);
+    v.addColorStop(0, 'rgba(0,0,20,0.5)'); v.addColorStop(0.25, 'rgba(0,0,20,0.05)');
+    v.addColorStop(0.75, 'rgba(0,0,20,0.05)'); v.addColorStop(1, 'rgba(0,0,20,0.5)');
+    g.fillStyle = v; g.fillRect(0, 0, W, H);
   }
   _paint() {
     const g = this.g, W = this.canvas.width, H = this.canvas.height;

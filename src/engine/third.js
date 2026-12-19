@@ -20,7 +20,7 @@ export class LowerThirdBoard {
     const s = { small: 0.8, medium: 1, large: 1.25 }[this.st.size] != null ? { small: 0.8, medium: 1, large: 1.25 }[this.st.size] : 1;
     return s;
   }
-  show() { if (!String(this.st.name).trim()) return false; this.visible = true; this._animate('in'); return true; }
+  show() { if (!String(this.st.name).trim()) return false; this.visible = true; this._animate('in'); this._startDecorLoop(); return true; }
   hide() { this.visible = false; this._animate('out'); }
   _animate(dir) {
     this.anim = { t0: performance.now(), dur: 550, dir };
@@ -35,6 +35,21 @@ export class LowerThirdBoard {
     };
     this._raf = requestAnimationFrame(step);
   }
+  /* Festive dressing keeps the third alive on air: a sprig and twinkles
+     repaint at a gentle rate while the plate is visible in a season look. */
+  _startDecorLoop() {
+    if (this._decorRaf) return;
+    if (!(window.Season && Season.cur().key !== 'ordinary')) return;
+    let last = 0;
+    const step = (now) => {
+      if (!this.visible) { this._decorRaf = null; return; }
+      if (now - last > 70) { last = now; this._paint(); }
+      this._decorRaf = requestAnimationFrame(step);
+    };
+    this._decorRaf = requestAnimationFrame(step);
+  }
+  stop() { this.visible = false; if (this._decorRaf) { cancelAnimationFrame(this._decorRaf); this._decorRaf = null; } }
+
   _paint(p) {
     const g = this.g, W = this.canvas.width, H = this.canvas.height;
     g.clearRect(0, 0, W, H);
@@ -89,6 +104,36 @@ export class LowerThirdBoard {
       g.fillStyle = acc;
       g.font = this.fontCss(Math.round(30 * sc), 600);
       g.fillText(title, cx + barW + gap + padX, y0 + 30 + nameH + titleH * 0.75);
+    }
+    // festive dressing: a sprig on the plate corner and twinkling sparkles
+    if (window.Season && Season.cur().key !== 'ordinary') {
+      const key = Season.cur().key, now = performance.now();
+      const sx = cx + plateW - 22, sy = y0 + 1;
+      g.save();
+      if (key === 'yuletide') {
+        g.fillStyle = '#16a34a'; g.globalAlpha = alpha * 0.95;
+        for (const sg of [-1, 1]) {
+          g.save(); g.translate(sx, sy); g.rotate(sg * 0.55);
+          g.beginPath(); g.ellipse(7, 4, 8, 3.2, sg * 0.5, 0, Math.PI * 2); g.fill(); g.restore();
+        }
+        g.fillStyle = '#ef4444';
+        for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(sx + (i - 1) * 4, sy + 5, 2.2, 0, Math.PI * 2); g.fill(); }
+      } else {
+        g.fillStyle = '#fde047'; g.globalAlpha = alpha * (0.7 + 0.3 * Math.sin(now / 380));
+        g.beginPath();
+        for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i, rr = i % 2 ? 2.2 : 5.5; const px = sx + Math.cos(a) * rr, py = sy + 5 + Math.sin(a) * rr; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+        g.closePath(); g.fill();
+      }
+      for (let i = 0; i < 3; i++) {
+        const tw = 0.5 + 0.5 * Math.sin(now / 300 + i * 1.4);
+        if (tw < 0.62) continue;
+        g.globalAlpha = alpha * (tw - 0.62) * 2.4; g.fillStyle = '#ffffff';
+        const px = cx + plateW * (0.35 + i * 0.22), py = y0 + 4;
+        g.beginPath();
+        for (let k = 0; k < 8; k++) { const a = (Math.PI / 4) * k, rr = k % 2 ? 1.1 : 2.6; const qx = px + Math.cos(a) * rr, qy = py + Math.sin(a) * rr; if (k) g.lineTo(qx, qy); else g.moveTo(qx, qy); }
+        g.closePath(); g.fill();
+      }
+      g.restore();
     }
     g.restore();
   }
