@@ -4,7 +4,7 @@ import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=12';
-import { HYMNS } from './hymnbook.js';
+import { HYMNS } from './hymnbook.js?v=7';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
 import { MessageBoard } from './engine/messageboard.js?v=5';
 import { CountdownBoard } from './engine/countboard.js?v=2';
