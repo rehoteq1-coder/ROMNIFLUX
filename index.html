@@ -20,6 +20,8 @@
   body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
   header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
   header > * { flex-shrink:0; }
+  header > div { background:rgba(255,0,0,0.25) !important; outline:6px solid magenta; outline-offset:-3px; }
+  header > div * { visibility:visible !important; color:#fff !important; font-size:11px !important; }
   header > canvas { outline:6px solid red; outline-offset:-3px; }
   header > video { outline:6px solid orange; outline-offset:-3px; }
   header > img { outline:6px solid #0066ff; outline-offset:-3px; }
