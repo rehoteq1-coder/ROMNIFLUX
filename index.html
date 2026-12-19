@@ -73,6 +73,11 @@
   #bible-status { font-size:12px; color:var(--t3); min-height:16px; }
   .bible-selects { display:flex; gap:8px; }
   .bible-selects select { flex:1; }
+  /* Yuletide caps: while a Christmas look is on, the header wordmark and every
+     multiview tile wear a small Santa cap. */
+  body.season-yule .logo { position:relative; }
+  body.season-yule .logo::after { content:''; position:absolute; top:-14px; left:2px; width:20px; height:19px; transform:rotate(-14deg); pointer-events:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
+  body.season-yule .mv-tile::after { content:''; position:absolute; top:2px; right:3px; width:20px; height:19px; transform:rotate(14deg); pointer-events:none; z-index:3; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
 </style>
 </head>
 <body>
@@ -135,6 +140,8 @@
       </div>
       <button id="hymn-edit" style="margin-top:6px">Edit this page</button>
       <button id="hymn-pick" style="margin-top:6px">Change hymn</button>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="hymn-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
       <select id="hymn-font" style="width:100%">
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
@@ -184,6 +191,8 @@
       </div>
       <button id="bible-edit" style="margin-top:6px">Edit this page</button>
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="bible-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
       <select id="bible-font" style="width:100%">
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
@@ -222,6 +231,8 @@
     <div id="msg-panel">
       <textarea id="msg-text" rows="5" style="width:100%; background:#0b1020; color:#e8ecf4; border:1px solid #2a3550; border-radius:6px; padding:8px; font:inherit" placeholder="Type the announcement here..."></textarea>
       <button id="msg-add" style="margin-top:6px">Put on board</button>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="msg-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
       <select id="msg-font" style="width:100%">
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
@@ -453,7 +464,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=1"></script>
-<script type="module" src="src/main.js?v=40"></script>
+<script type="module" src="src/main.js?v=41"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

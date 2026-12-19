@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 15 2026 2:15 PM WAT · v34';
+const BUILD = 'Dec 19 2026 12:35 PM WAT · v35';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -98,6 +98,7 @@ async function boot() {
   fillColorPalette();
   meterLoop();
   applySeason();
+  restoreLocks();
   log(`studio ready · build ${BUILD} · format ${LOCAL_MODE ? 'local' : 'web'}`);
 }
 boot().catch(e => log('startup failed: ' + e.message));
@@ -889,18 +890,23 @@ function refreshMessagePanel() {
   }
 }
 
+function createMessageSource(text) {
+  const canvas = document.createElement('canvas');
+  const board = new MessageBoard(canvas);
+  board.style(boardStyle('message'));
+  board.set(text);
+  const id = addSourceStream({ label: 'Message', type: 'message', el: canvas, stream: null });
+  studio.messageBoards.set(id, { board, text });
+  msgActiveId = id;
+  return id;
+}
+
 $('add-message').onclick = () => { msgPanelOpen = true; refreshMessagePanel(); $('msg-text').focus(); };
 $('msg-add').onclick = () => {
   const text = $('msg-text').value;
   if (!text.trim()) { log('type a message first'); return; }
   if (!studio.messageBoards.size) {
-    const canvas = document.createElement('canvas');
-    const board = new MessageBoard(canvas);
-    board.style(boardStyle('message'));
-    board.set(text);
-    const id = addSourceStream({ label: 'Message', type: 'message', el: canvas, stream: null });
-    studio.messageBoards.set(id, { board, text });
-    msgActiveId = id;
+    createMessageSource(text);
     log('message on board');
   } else {
     const e = studio.messageBoards.get(msgActiveId);
@@ -1095,11 +1101,10 @@ function refreshBiblePanel() {
   document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.classList.toggle('sel', b.dataset.blang === e.lang));
 }
 
-function addBibleSource(bi, chap, from, to) {
+function addBibleSource(bi, chap, from, to, lang = 'both') {
   const canvas = document.createElement('canvas');
   const board = new BibleBoard(canvas);
   board.style(boardStyle('bible'));
-  const lang = 'both';
   board.setPassage(bibleData.kjv, bibleData.yor, bi, chap, from, to, lang);
   const id = addSourceStream({ label: `${bibleData.kjv[bi].name} ${chap + 1}`, type: 'bible', el: canvas, stream: null });
   studio.bibleBoards.set(id, { board, bi, chap, from, to, lang, ref: board.ref });
@@ -1204,3 +1209,95 @@ setInterval(() => {
   });
 }, 700);
 
+
+/* Service lock: pins the hymns, Bible passages and special message the
+   operator has loaded, so a page refresh (or closing and reopening the
+   browser) brings the exact same boards back as sources, in the same order.
+   Locked boards also come back after the operator deletes them, until the
+   lock is cleared. Each board type keeps its own lock, chosen from its
+   dropdown. */
+const LOCK_KEYS = { hymn: 'romniflux.lock.hymn', bible: 'romniflux.lock.bible', msg: 'romniflux.lock.msg' };
+function readLock(kind) { try { const v = JSON.parse(localStorage.getItem(LOCK_KEYS[kind])); return v || null; } catch (e) { return null; } }
+function writeLock(kind, data) { try { localStorage.setItem(LOCK_KEYS[kind], JSON.stringify(data)); } catch (e) { log('lock could not be saved (browser storage)'); } }
+function clearLock(kind) { try { localStorage.removeItem(LOCK_KEYS[kind]); } catch (e) {} }
+function lockSelectId(kind) { return kind === 'hymn' ? 'hymn-lock' : kind === 'bible' ? 'bible-lock' : 'msg-lock'; }
+
+function refreshLockSelect(kind) {
+  const sel = $(lockSelectId(kind)); if (!sel) return;
+  const cur = readLock(kind);
+  let opts, val;
+  if (cur) {
+    const n = kind === 'hymn' ? cur.length + (cur.length === 1 ? ' hymn' : ' hymns')
+      : kind === 'bible' ? cur.length + (cur.length === 1 ? ' passage' : ' passages')
+      : 'the message';
+    opts = [['locked', 'Locked \u00b7 ' + n + ' (safe from refresh)'], ['unlock', 'Unlock \u00b7 clear the lock']];
+    val = 'locked';
+  } else {
+    opts = [['', 'Not locked'], ['lock', 'Lock in \u00b7 survives refresh']];
+    val = '';
+  }
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  sel.value = val;
+}
+
+function wireLockSelects() {
+  ['hymn', 'bible', 'msg'].forEach(kind => {
+    const sel = $(lockSelectId(kind)); if (!sel) return;
+    refreshLockSelect(kind);
+    sel.onchange = async () => {
+      const v = sel.value;
+      if (v === 'lock') {
+        if (kind === 'hymn') {
+          const items = [...studio.hymnBoards.values()].map(e => ({ n: e.hymn.n, lang: e.lang }));
+          if (!items.length) { log('add the hymns first, then lock them in'); refreshLockSelect('hymn'); return; }
+          writeLock('hymn', items);
+          log(`service locked: ${items.length} hymn${items.length === 1 ? '' : 's'} will survive a refresh`);
+        } else if (kind === 'bible') {
+          const items = [...studio.bibleBoards.values()].map(e => ({ bi: e.bi, chap: e.chap, from: e.from, to: e.to, lang: e.lang }));
+          if (!items.length) { log('add the Bible passages first, then lock them in'); refreshLockSelect('bible'); return; }
+          writeLock('bible', items);
+          log(`service locked: ${items.length} passage${items.length === 1 ? '' : 's'} will survive a refresh`);
+        } else {
+          const e = studio.messageBoards.get(msgActiveId);
+          if (!e) { log('put a message on the board first, then lock it'); refreshLockSelect('msg'); return; }
+          writeLock('msg', { text: e.text });
+          log('message locked: it will survive a refresh');
+        }
+      } else if (v === 'unlock') {
+        clearLock(kind);
+        log(`${kind === 'msg' ? 'message' : kind} lock cleared; delete the boards you no longer want`);
+      }
+      refreshLockSelect(kind);
+    };
+  });
+}
+
+function restoreLocks() {
+  const h = readLock('hymn');
+  if (h && Array.isArray(h) && h.length) {
+    let added = 0;
+    for (const it of h) {
+      const hy = HYMNS.find(x => String(x.n) === String(it.n));
+      if (hy) { addHymnSource(hy, it.lang || 'both'); added++; }
+    }
+    if (added) log(`lock restored: ${added} hymn${added === 1 ? '' : 's'} back on the board`);
+  }
+  const m = readLock('msg');
+  if (m && m.text && String(m.text).trim()) { createMessageSource(m.text); log('lock restored: message back on the board'); }
+  restoreBibleLock();
+}
+
+async function restoreBibleLock() {
+  const b = readLock('bible');
+  if (!b || !Array.isArray(b) || !b.length) return;
+  try {
+    await loadBibles();
+    let added = 0;
+    for (const it of b) { addBibleSource(it.bi, it.chap, it.from, it.to, it.lang || 'both'); added++; }
+    if (added) log(`lock restored: ${added} Bible passage${added === 1 ? '' : 's'} back on the board`);
+  } catch (e) {
+    log('lock: Bible files could not load yet; open the Bible tab once, they come back');
+  }
+}
+
+wireLockSelects();
