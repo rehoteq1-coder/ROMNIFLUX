@@ -19,6 +19,8 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
   header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
+  header > * { flex-shrink:0; }
+  header .logo, header .muted { white-space:nowrap; }
   .logo { color:var(--cyan); font-weight:800; letter-spacing:2px; }
   .muted { color:var(--t3); }
   main { display:grid; grid-template-columns:300px 1fr 280px; gap:1px; background:var(--rim); min-height:0; }
