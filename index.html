@@ -22,7 +22,7 @@
   header > * { flex-shrink:0; }
   header { counter-reset: hd; }
   header > div { background:rgba(255,0,255,0.45) !important; outline:6px solid magenta; outline-offset:-3px; }
-  header > div::before, header > span::before, header > button::before { counter-increment: hd; content:'[' counter(hd) ']'; color:#0f0; font-weight:900; font-size:15px; margin-right:4px; }
+  header > div::before, header > span::before, header > button::before { counter-increment: hd; content:'[' counter(hd) ' ' attr(class) ' ' attr(id) ' ' attr(style) ']'; color:#0f0; font-weight:900; font-size:12px; margin-right:4px; white-space:nowrap; }
   header > div * { visibility:visible !important; color:#fff !important; font-size:11px !important; }
   header > canvas { outline:6px solid red; outline-offset:-3px; }
   header > video { outline:6px solid orange; outline-offset:-3px; }
