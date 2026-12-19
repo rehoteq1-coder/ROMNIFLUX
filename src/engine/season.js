@@ -108,7 +108,7 @@
       for (const p of SPARKS) { g.globalAlpha = p.a; g.beginPath(); g.arc(p.x * W, p.y * H, p.r, 0, Math.PI * 2); g.fill(); }
       if (c.key === 'yuletide') {
         const cs = Math.max(24, H * 0.06);
-        this.drawCap(g, W - m - cs * 0.55, m + cs * 1.32, cs, 0.35);
+        this.drawCap(g, W - m - cs * 3.2, m + cs * 1.32, cs, 0.35);
       }
       g.restore();
       return true;
@@ -117,6 +117,7 @@
        wears one during Yuletide: red cone, fur brim, pom, gently tilted. */
     drawCap(g, cx, baseY, s, tilt) {
       g.save();
+      g.globalAlpha = 1;
       g.translate(cx, baseY);
       g.rotate(tilt || 0);
       g.beginPath();
