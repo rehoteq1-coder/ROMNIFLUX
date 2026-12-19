@@ -20,7 +20,7 @@ const ICE_LOCAL = { iceServers: [] };   // same WiFi: direct connection, no STUN
 function pushTime(pid) {
   const AL = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
   let t = 0;
-  pid = String(pid).replace(/^-/, '');
+  pid = String(pid);
   for (let i = 0; i < 8 && i < pid.length; i++) {
     const ix = AL.indexOf(pid[i]);
     if (ix < 0) return 0;
