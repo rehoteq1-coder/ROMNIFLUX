@@ -317,7 +317,13 @@ function retry() {
 }
 
 $('go').onclick = start;
-if (new URLSearchParams(location.search).get('code')) { $('code').value = new URLSearchParams(location.search).get('code'); start(); }
+const qrCode = new URLSearchParams(location.search).get('code');
+if (qrCode) {
+  $('code').value = qrCode;
+  /* iPhone Safari refuses a camera request that does not ride a tap, so the
+     QR opens the page ready to go and one tap on Start opens the camera. */
+  status('Code filled in from the QR \u2014 tap Start to open your camera.');
+}
 </script>
 </body>
 </html>
