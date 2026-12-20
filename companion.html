@@ -68,7 +68,7 @@ const ICE = { iceServers: LOCAL ? [] : [{ urls: ['stun:stun.l.google.com:19302',
 let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
 let oid = null, answerCb = null, iceCb = null, base = null, staleTimer = null;
-let wakeLock = null, pairing = false, lastRetryAt = 0;
+let wakeLock = null, pairing = false, lastRetryAt = 0, badSince = 0;
 
 function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
 
@@ -324,11 +324,14 @@ async function reacquireWake() {
 }
 
 /* Auto-rejoin watchdog: every few seconds, if the link is not healthy, re-pair
-   on the same code with no hands on the phone. */
+   on the same code with no hands on the phone. A brief hiccup heals on its
+   own, so only a link that stays bad (or fails outright) triggers a re-pair. */
 setInterval(() => {
   if (!code) return;
-  if (pc && ['connected', 'connecting', 'new'].includes(pc.connectionState)) return;
-  retry();
+  const st = pc ? pc.connectionState : null;
+  if (st === 'connected' || st === 'connecting' || st === 'new') { badSince = 0; return; }
+  if (!badSince) badSince = Date.now();
+  if (st === 'failed' || Date.now() - badSince > 10000) retry();
 }, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
