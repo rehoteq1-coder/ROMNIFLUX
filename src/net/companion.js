@@ -129,7 +129,7 @@ export class CompanionHub {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
         if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
         if (pc.connectionState === 'disconnected') {
-          // brief drops recover on their own; re-pair only after 6s of dead air
+          // brief drops recover on their own; re-pair only after 15s of dead air
           entry.discTimer = setTimeout(() => {
             if (['disconnected', 'failed'].includes(pc.connectionState)) {
               this._stopStall(code);
@@ -139,7 +139,7 @@ export class CompanionHub {
               offerRef.remove().catch(() => {});
               this.onStatus(`camera ${code}: lost, waiting for the phone to rejoin`);
             }
-          }, 6000);
+          }, 15000);
         }
         if (pc.connectionState === 'failed') {
           this._stopStall(code);
@@ -289,7 +289,11 @@ export class CompanionHub {
         const last = this._stallLast.has(code) ? this._stallLast.get(code) : frames;
         if (frames > last) { this._stallLast.set(code, frames); this._stallSince.delete(code); return; }
         if (!this._stallSince.has(code)) this._stallSince.set(code, Date.now());
-        if (Date.now() - this._stallSince.get(code) < 12000) return;
+        /* A squeezed link freezes the picture for a while and then recovers on
+           its own; only a camera that is truly stuck (well past a squeeze)
+           gets reeled in. 45s keeps brief hot-spot squeezes from tearing the
+           link down. */
+        if (Date.now() - this._stallSince.get(code) < 45000) return;
         this.onStatus(`camera ${code}: picture frozen, reeling it back in`);
         this._stopStall(code);
         if (p.unsub) p.unsub();
