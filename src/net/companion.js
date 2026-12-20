@@ -104,6 +104,12 @@ export class CompanionHub {
           // rides as fresh as the link allows instead of banking seconds
           const rx = e.receiver;
           if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
+          // hotspot power-save stalls the link in bursts; the track mutes while
+          // frames stop. Report it so the compositor holds the last good frame
+          // instead of painting black.
+          e.track.onmute = () => { if (this.onFreeze) this.onFreeze(code, true); };
+          e.track.onunmute = () => { if (this.onFreeze) this.onFreeze(code, false); };
+          if (e.track.muted && this.onFreeze) this.onFreeze(code, true);
         }
         if (e.track.kind !== 'video') {
           if (entry.mix) { try { entry.mix.addTrack(e.track); this.onAudio(code, e.track); } catch (err) {} }
@@ -212,6 +218,8 @@ export class CompanionHub {
             // same floor for LAN pairing
             const rx = ev.receiver;
             if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
+            ev.track.onmute = () => { if (this.onFreeze) this.onFreeze(code, true); };
+            ev.track.onunmute = () => { if (this.onFreeze) this.onFreeze(code, false); };
             entry.mix = new MediaStream([ev.track]);
             const p = this.peers.get(code);
             if (!p || !p.started) { if (p) p.started = true; this.onStream(code, entry.mix, offer.device || 'Phone'); }

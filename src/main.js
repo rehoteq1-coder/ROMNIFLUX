@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 20 2026 9:30 PM WAT · v39';
+const BUILD = 'Dec 20 2026 9:35 PM WAT · v40';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -78,6 +78,10 @@ async function boot() {
   studio.companions.onAudio = code => {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
+  };
+  studio.companions.onFreeze = (code, frozen) => {
+    const src = studio.comp.state().sources.find(s => s.sessionCode === code);
+    if (src) studio.comp.setFreeze(src.id, frozen);
   };
   studio.companions.onStatus = s => {
     $('companion-status').textContent = s;

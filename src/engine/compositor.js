@@ -83,6 +83,10 @@ export class Compositor {
     return src.id;
   }
 
+  /* When a camera track mutes (network squeeze), hold the last good frame
+     instead of painting black until frames resume. */
+  setFreeze(id, frozen) { const e = this.sources.get(id); if (e) e.freeze = !!frozen; }
+
   removeSource(id) {
     const entry = this.sources.get(id);
     if (!entry) return;
@@ -185,7 +189,7 @@ export class Compositor {
     if (!el) { if (entry.lastDrawn) ctx.drawImage(entry.hold, 0, 0); else this._drawBars(ctx); return; }
     const isVideo = el instanceof HTMLVideoElement;
     const frame = (isVideo || el instanceof HTMLCanvasElement) ? el : null;
-    const ready = isVideo ? el.readyState >= 2 : true;
+    const ready = isVideo ? (el.readyState >= 2 && !entry.freeze) : true;
     if (frame && ready) {
       const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
       if (sw && sh) {
