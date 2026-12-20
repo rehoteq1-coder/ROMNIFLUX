@@ -68,6 +68,7 @@ const ICE = { iceServers: LOCAL ? [] : [{ urls: ['stun:stun.l.google.com:19302',
 let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
 let oid = null, answerCb = null, iceCb = null, base = null, staleTimer = null;
+let wakeLock = null, pairing = false, lastRetryAt = 0;
 
 function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
 
@@ -171,7 +172,7 @@ async function pairFirebase() {
   pc.onicecandidate = e => { if (e.candidate) base.child('companion_ice').push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
-    if (pc.connectionState === 'connected') tuneSender();
+    if (pc.connectionState === 'connected') { tuneSender(); reacquireWake(); }
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') {
       setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
@@ -188,7 +189,7 @@ async function pairFirebase() {
       clearTimeout(staleTimer);
       pc.setRemoteDescription(new RTCSessionDescription({ type: ans.type, sdp: ans.sdp })).then(() => {
         const st = videoTrack.getSettings();
-        status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+        status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio · keep this screen on`, 'ok');
       }).catch(e => { status('Answer failed: ' + e.message, 'bad'); retry(); });
     }
   };
@@ -215,7 +216,7 @@ async function pairLocal() {
   pc.onicecandidate = e => { if (e.candidate) fetch(`/signal/${code}/companion_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {}); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
-    if (pc.connectionState === 'connected') tuneSender();
+    if (pc.connectionState === 'connected') { tuneSender(); reacquireWake(); }
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
   };
@@ -236,7 +237,7 @@ async function pairLocal() {
           try { await pc.setRemoteDescription({ type: ans.type, sdp: ans.sdp }); }
           catch (e) { status('Answer failed: ' + e.message, 'bad'); setTimeout(retry, 2000); return; }
           const st = videoTrack.getSettings();
-          status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio`, 'ok');
+          status(`On air · ${st.width || '?'}x${st.height || '?'} @ studio · keep this screen on`, 'ok');
         }
       }
     } catch (e) {}
@@ -309,11 +310,42 @@ $('mute').onclick = () => {
   $('mute').textContent = muted ? 'UNMUTE MIC' : 'MUTE MIC';
 };
 
+/* Screen wake lock: Android suspends the camera when the screen locks or the
+   tab slips away, which is how cameras died one after another during service.
+   A lit screen keeps the feed alive. */
+async function reacquireWake() {
+  try {
+    if (!('wakeLock' in navigator)) return;
+    if (wakeLock && !wakeLock.released) return;
+    if (document.visibilityState !== 'visible') return;
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) {}
+}
+
+/* Auto-rejoin watchdog: every few seconds, if the link is not healthy, re-pair
+   on the same code with no hands on the phone. */
+setInterval(() => {
+  if (!code) return;
+  if (pc && ['connected', 'connecting', 'new'].includes(pc.connectionState)) return;
+  retry();
+}, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  reacquireWake();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  if (code && (!pc || !['connected', 'connecting', 'new'].includes(pc.connectionState))) retry();
+});
+
 function retry() {
   if (!code) return;
   if (!LOCAL && !db) return;
+  if (pairing) return;
+  const now = Date.now();
+  if (now - lastRetryAt < 3000) return;
+  pairing = true; lastRetryAt = now;
   status('Reconnecting…');
-  pair();
+  Promise.resolve(pair()).catch(() => {}).finally(() => { pairing = false; });
 }
 
 $('go').onclick = start;

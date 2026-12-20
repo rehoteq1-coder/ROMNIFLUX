@@ -41,6 +41,7 @@ export class CompanionHub {
     this.listening = new Set();
     this.codes = new Set();
     this._localPolls = new Map();
+    this._stallTimers = new Map(); this._stallLast = new Map(); this._stallSince = new Map();
   }
 
   async init() {
@@ -120,11 +121,12 @@ export class CompanionHub {
       pc.onicecandidate = e => { if (e.candidate) base.child('studio_ice').push(e.candidate.toJSON()); };
       pc.onconnectionstatechange = () => {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
-        if (pc.connectionState === 'connected') clearTimeout(entry.discTimer);
+        if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
         if (pc.connectionState === 'disconnected') {
           // brief drops recover on their own; re-pair only after 6s of dead air
           entry.discTimer = setTimeout(() => {
             if (['disconnected', 'failed'].includes(pc.connectionState)) {
+              this._stopStall(code);
               if (entry.unsub) entry.unsub();
               try { pc.close(); } catch (e2) {}
               this.peers.delete(code);
@@ -134,6 +136,7 @@ export class CompanionHub {
           }, 6000);
         }
         if (pc.connectionState === 'failed') {
+          this._stopStall(code);
           if (entry.unsub) entry.unsub();
           try { pc.close(); } catch (e2) {}
           this.peers.delete(code);
@@ -219,7 +222,9 @@ export class CompanionHub {
           }
         };
         pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'connected') this._watchStall(code);
           if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            this._stopStall(code);
             try { if (entry.unsub) entry.unsub(); } catch (e) {}
             this.peers.delete(code);
             this.onStatus(`camera ${code} dropped, waiting to rejoin…`);
@@ -259,9 +264,45 @@ export class CompanionHub {
     this.onStatus(`waiting for camera on code ${code} (church LAN)`);
   }
 
+  /* Picture watchdog: a camera can sit "connected" while the phone has stopped
+     sending frames (screen locked, browser throttled). Watch framesDecoded and
+     if the picture is truly frozen for a while, drop the link and let the
+     phone's auto-rejoin bring it back on the same code. */
+  _watchStall(code) {
+    if (this._stallTimers.has(code)) return;
+    const t = setInterval(async () => {
+      const p = this.peers.get(code);
+      if (!p || p.pc.connectionState !== 'connected') { this._stallLast.delete(code); this._stallSince.delete(code); return; }
+      try {
+        let frames = null;
+        const stats = await p.pc.getStats();
+        stats.forEach((r) => { if (r.type === 'inbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) frames = r.framesDecoded || 0; });
+        if (frames == null) return;
+        const last = this._stallLast.has(code) ? this._stallLast.get(code) : frames;
+        if (frames > last) { this._stallLast.set(code, frames); this._stallSince.delete(code); return; }
+        if (!this._stallSince.has(code)) this._stallSince.set(code, Date.now());
+        if (Date.now() - this._stallSince.get(code) < 12000) return;
+        this.onStatus(`camera ${code}: picture frozen, reeling it back in`);
+        this._stopStall(code);
+        if (p.unsub) p.unsub();
+        clearTimeout(p.discTimer);
+        try { p.pc.close(); } catch (e) {}
+        this.peers.delete(code);
+      } catch (e) {}
+    }, 3000);
+    this._stallTimers.set(code, t);
+  }
+
+  _stopStall(code) {
+    const t = this._stallTimers.get(code);
+    if (t) clearInterval(t);
+    this._stallTimers.delete(code); this._stallLast.delete(code); this._stallSince.delete(code);
+  }
+
   getOrient(code) { const p = this.peers.get(code); return p ? (p.orient || '') : ''; }
 
   closeSession(code) {
+    this._stopStall(code);
     const p = this.peers.get(code);
     if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
     this.listening.delete(code);
