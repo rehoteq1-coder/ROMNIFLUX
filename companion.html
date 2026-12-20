@@ -109,6 +109,9 @@ async function tuneSender() {
   if (vs && vs.getParameters) {
     const p = vs.getParameters();
     p.degradationPreference = 'maintain-framerate';
+    // A hotspot's power-save squeezes the link in bursts; a lower ceiling keeps
+    // frames flowing (softer picture) instead of stalling to black.
+    if (p.encodings && p.encodings[0]) p.encodings[0].maxBitrate = 700000;
     try { await vs.setParameters(p); } catch (e) {}
   }
 }
