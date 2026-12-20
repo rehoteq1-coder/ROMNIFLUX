@@ -155,6 +155,13 @@ export class CompanionHub {
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         base.child('studio_answer').set({ type: answer.type, sdp: answer.sdp, oid: offer.oid || null });
+        /* More live cameras than one link can carry at full rate: tell every
+           phone to send lighter so all of them keep moving. */
+        if (this.db && this.codes && this.codes.size) {
+          const n = this.codes.size;
+          const hint = n <= 1 ? 700000 : (n === 2 ? 400000 : 280000);
+          this.codes.forEach(c => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
+        }
       } catch (e) {
         this.onError(`pairing ${code} failed: ${e.message}`);
         if (entry.unsub) entry.unsub();

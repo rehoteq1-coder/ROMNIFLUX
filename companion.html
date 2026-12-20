@@ -100,6 +100,7 @@ async function ensureMedia() {
   status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
 }
 
+let RATE = 700000, rateCb = null;
 /* Under WiFi pressure the sender's default would rather stall (delay grows)
    than drop detail; a live camera wants the opposite: keep the frame rate,
    soften the picture. */
@@ -111,7 +112,7 @@ async function tuneSender() {
     p.degradationPreference = 'maintain-framerate';
     // A hotspot's power-save squeezes the link in bursts; a lower ceiling keeps
     // frames flowing (softer picture) instead of stalling to black.
-    if (p.encodings && p.encodings[0]) p.encodings[0].maxBitrate = 700000;
+    if (p.encodings && p.encodings[0]) p.encodings[0].maxBitrate = RATE;
     try { await vs.setParameters(p); } catch (e) {}
   }
 }
@@ -163,6 +164,7 @@ async function pairFirebase() {
   oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   if (answerCb) base.child('studio_answer').off('value', answerCb);
   if (iceCb) base.child('studio_ice').off('child_added', iceCb);
+  if (rateCb) base.child('bitrate_hint').off('value', rateCb);
   await Promise.all([
     base.child('studio_answer').remove(),
     base.child('studio_ice').remove(),
@@ -202,6 +204,11 @@ async function pairFirebase() {
     if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
   };
   base.child('studio_ice').on('child_added', iceCb);
+  rateCb = snap => {
+    const v = snap.val();
+    if (v && v !== RATE) { RATE = v; status(`Sharing the link: sending ${Math.round(v/1000)} kbps`, ''); tuneSender(); }
+  };
+  base.child('bitrate_hint').on('value', rateCb);
   clearTimeout(staleTimer);
   staleTimer = setTimeout(() => {
     if (pc && pc.signalingState === 'have-local-offer')
