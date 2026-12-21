@@ -174,7 +174,8 @@ export class HymnBoard {
   _paintBg(g, W, H) {
     const st = this.st || {};
     g.clearRect(0, 0, W, H);
-    if (st.subtitle) return;   /* subtitle bars: clear canvas, bars only, nothing behind */
+    /* bars mode paints the chosen backdrop too: the Background dropdown now
+       governs what sits behind the subtitle bars (none = pure float). */
     const a = Math.max(0, Math.min(100, st.bgAlpha != null ? Number(st.bgAlpha) : 100)) / 100;
     const bg = st.bg != null ? st.bg : 'brand';
     if (bg === 'none' || a <= 0) return;

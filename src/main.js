@@ -3,7 +3,7 @@ import { Compositor } from './engine/compositor.js?v=7';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=13';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=14';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
 import { MessageBoard } from './engine/messageboard.js?v=5';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 2:45 PM WAT · v47 · subtitle-bar hymn style';
+const BUILD = 'Dec 21 2026 3:15 PM WAT · v48 · more fonts, bars backdrop, auto read';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -176,7 +176,7 @@ function wireStyle(kind, fontId, sizeId, valId, attr, panelId) {
   const mark = a => btns.forEach(b => b.classList.toggle('sel', b.dataset[attr + 'align'] === a));
   mark(st.align);
   btns.forEach(b => b.onclick = () => mark(applyStyle(kind, { align: b.dataset[attr + 'align'] }).align));
-  sel.onchange = () => applyStyle(kind, { font: sel.value });
+  sel.onchange = () => { applyStyle(kind, { font: sel.value }); refreshCanvasFonts(sel.value); };
   rng.oninput = () => { val.textContent = rng.value; applyStyle(kind, { scale: Number(rng.value) }); };
 }
 
@@ -997,8 +997,8 @@ document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.onclick = (
   const e = studio.hymnBoards.get(hymnActiveId); if (!e) return;
   e.lang = b.dataset.hlang; e.board.setLang(e.lang); refreshHymnPanel();
 });
-$('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); } };
-$('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); } };
+$('hymn-prev').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(-1); refreshHymnPanel(); setHymnAuto(); } };
+$('hymn-next').onclick = () => { const e = studio.hymnBoards.get(hymnActiveId); if (e) { e.board.step(1); refreshHymnPanel(); setHymnAuto(); } };
 $('hymn-pick').onclick = () => { if ($('add-hymn').onclick) $('add-hymn').onclick(); };
 
 /* Special message: type an announcement, put it on the board as a source.
@@ -1050,14 +1050,60 @@ wireStyle('hymn', 'hymn-font', 'hymn-size', 'hymn-size-val', 'h', 'hymn-panel');
 wireStyle('bible', 'bible-font', 'bible-size', 'bible-size-val', 'b', 'bible-panel');
 wireStyle('message', 'msg-font', 'msg-size', 'msg-size-val', 'm', 'msg-panel');
 
+/* Web fonts (Poppins, Oswald, Dancing Script...) can land after a canvas has
+   already painted with the fallback; refresh the boards once fonts settle. */
+function refreshCanvasFonts(font) {
+  if (!document.fonts) return;
+  const go = () => repaintBoards();
+  if (font) document.fonts.load(`600 46px "${font}"`).then(go, go);
+  else document.fonts.ready.then(go, go);
+}
+refreshCanvasFonts();
+
 /* Verse style: full panel, or the subtitle-bars look. In bars mode the Verse
-   buttons walk the verse line by line and roll verse to verse. */
+   buttons walk the verse line by line and roll verse to verse. Entering bars
+   while the panel is on the default purple floats it transparent so the
+   karaoke look lands first; from then on the Background dropdown governs
+   what sits behind the bars (Transparent = pure float, Faded = see-through
+   panel, Brand/Solid = full backdrop), and it is restored on the way back. */
 {
-  const vs = $('hymn-vstyle'), sl = $('hymn-sublines'), st0 = boardStyle('hymn');
+  const vs = $('hymn-vstyle'), sl = $('hymn-sublines');
+  let bgAutoed = false;
+  const applyVS = () => {
+    if (vs.value === 'bars') {
+      const cur = boardStyle('hymn');
+      if (!bgAutoed && (!cur.bg || cur.bg === 'brand')) {
+        bgAutoed = true; $('hymn-bg').value = 'none'; applyStyle('hymn', { bg: 'none' });
+      }
+      applyStyle('hymn', { subtitle: true, subLines: Number(sl.value) });
+    } else {
+      if (bgAutoed) { bgAutoed = false; $('hymn-bg').value = 'brand'; applyStyle('hymn', { bg: 'brand' }); }
+      applyStyle('hymn', { subtitle: false, subLines: Number(sl.value) });
+    }
+  };
+  vs.onchange = applyVS; sl.onchange = applyVS;
+  const st0 = boardStyle('hymn');
   vs.value = st0.subtitle ? 'bars' : 'full';
   sl.value = String(st0.subLines || 2);
-  const applyVS = () => applyStyle('hymn', { subtitle: vs.value === 'bars', subLines: Number(sl.value) });
-  vs.onchange = applyVS; sl.onchange = applyVS;
+}
+
+/* Auto read: the active hymn walks itself, verse by verse in full panel or
+   line by line in bars, so the operator does not tap through the service.
+   A manual Verse tap restarts the countdown. */
+let hymnAutoTimer = null;
+function setHymnAuto() {
+  if (hymnAutoTimer) { clearInterval(hymnAutoTimer); hymnAutoTimer = null; }
+  const ms = Number(boardStyle('hymn').autoMs || 0);
+  if (ms) hymnAutoTimer = setInterval(() => {
+    const e = studio.hymnBoards.get(hymnActiveId);
+    if (e) { e.board.step(1); refreshHymnPanel(); }
+  }, ms);
+}
+{
+  const as = $('hymn-auto');
+  as.value = String(boardStyle('hymn').autoMs || 0);
+  as.onchange = () => { applyStyle('hymn', { autoMs: Number(as.value) }); setHymnAuto(); };
+  setHymnAuto();
 }
 
 /* Countdown board: a ticking time to service start, dressed in the season

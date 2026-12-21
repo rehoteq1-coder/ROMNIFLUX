@@ -86,6 +86,9 @@
   body.season-yule .logo::after { content:''; position:absolute; top:-14px; left:2px; width:20px; height:19px; transform:rotate(-14deg); pointer-events:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
   body.season-yule .mv-tile::after { content:''; position:absolute; top:2px; right:3px; width:20px; height:19px; transform:rotate(14deg); pointer-events:none; z-index:3; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Dancing+Script:wght@700&family=Great+Vibes&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"/>
 </head>
 <body>
 <header>
@@ -157,6 +160,14 @@
         <option value="2">2 lines on screen</option>
         <option value="3">3 lines on screen</option>
       </select>
+      <div class="panel-h" style="margin-top:10px">Auto read</div>
+      <select id="hymn-auto" style="width:100%">
+        <option value="0">Off · I tap the buttons</option>
+        <option value="5000">Fast · every 5 seconds</option>
+        <option value="8000">Normal · every 8 seconds</option>
+        <option value="12000">Slow · every 12 seconds</option>
+        <option value="20000">Very slow · every 20 seconds</option>
+      </select>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="hymn-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
@@ -164,6 +175,13 @@
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
         <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
         <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
       </select>
       <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
         <span class="muted" style="font-size:11px">Size</span>
@@ -215,6 +233,13 @@
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
         <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
         <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
       </select>
       <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
         <span class="muted" style="font-size:11px">Size</span>
@@ -255,6 +280,13 @@
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
         <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
         <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
       </select>
       <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
         <span class="muted" style="font-size:11px">Size</span>
