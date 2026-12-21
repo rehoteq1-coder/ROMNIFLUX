@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 20 2026 11:00 PM WAT · v43';
+const BUILD = 'Dec 21 2026 12:50 PM WAT · v44';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -79,13 +79,34 @@ async function boot() {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
   };
+  /* Link health: turn the squeeze story into numbers the operator can act on. */
+  const linkHealth = new Map();
   studio.companions.onFreeze = (code, frozen) => {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.comp.setFreeze(src.id, frozen);
     const slot = (studio.slots || []).find(s => s.code === code);
     const name = slot ? `camera ${slot.n}` : `camera ${code}`;
     log(frozen ? `${name}: signal squeeze - holding last frame` : `${name}: signal recovered`);
+    if (!linkHealth.has(code)) linkHealth.set(code, { started: null, events: [] });
+    const st = linkHealth.get(code);
+    if (frozen) st.started = Date.now();
+    else if (st.started) { st.events.push({ t: Date.now(), ms: Date.now() - st.started }); st.started = null; }
   };
+  /* Every 5 minutes, print how the camera links really behaved over the
+     last 10: how many squeezes each camera rode through and the longest. */
+  setInterval(() => {
+    const now = Date.now(); const parts = [];
+    linkHealth.forEach((st, code) => {
+      st.events = st.events.filter(e => now - e.t <= 10 * 60 * 1000);
+      let n = st.events.length, longest = st.events.reduce((m, e) => Math.max(m, e.ms), 0);
+      if (st.started) { n++; longest = Math.max(longest, now - st.started); }
+      if (!n) return;
+      const slot = (studio.slots || []).find(sl => sl.code === code);
+      const nm = slot ? `camera ${slot.n}` : `camera ${code}`;
+      parts.push(`${nm}: ${n} squeeze${n > 1 ? 's' : ''}${longest ? `, longest ${(longest / 1000).toFixed(1)}s` : ''}`);
+    });
+    if (parts.length) log(`link health, last 10 min: ${parts.join(' | ')}`);
+  }, 5 * 60 * 1000);
   studio.companions.onStatus = s => {
     $('companion-status').textContent = s;
     const m = s.match(/camera (\S+): (lost|failed)/);
