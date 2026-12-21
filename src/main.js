@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 2:20 PM WAT · v46 · animated logo plays on air (decode fix)';
+const BUILD = 'Dec 21 2026 2:25 PM WAT · v46 · animated logo plays on air';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -770,7 +770,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
     im.onload = () => {
       logoMeta.img = im;
       studio.comp.setLogo({ img: im, pos: s.pos, size: s.size });
-      decodeLogoFrames(s.data).then((a) => { if (a) { logoMeta.anim = a; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin, anim: a }); } });
+      decodeLogoFrames(s.data).then((a) => { if (a) { logoMeta.anim = a; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin, anim: a }); log('animated logo: ' + a.frames.length + ' frames playing'); } });
     };
     im.src = s.data;
   }
