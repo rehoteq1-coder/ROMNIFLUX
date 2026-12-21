@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 5:25 PM WAT · v55 · hymn pages transition in style: fade, slide, wipe, zoom';
+const BUILD = 'Dec 21 2026 8:40 PM WAT · v56 · new logo upload replaces the old one fully';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -736,11 +736,13 @@ $('logo-pick').onclick = () => $('logo-file').click();
 $('logo-file').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
+  try { e.target.value = ''; } catch (x) {}   // picking the SAME file again still fires
   const r = new FileReader();
   r.onload = () => {
     $('logo-name').textContent = f.name;
     const s = logoState(); s.data = String(r.result || '');
     try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) { log('logo is large, it plays this session but may not survive a refresh'); }
+    logoMeta.anim = null;   /* the previous logo's frames must not outlive it */
     const im = new Image();
     im.onload = () => {
       logoMeta.img = im;
