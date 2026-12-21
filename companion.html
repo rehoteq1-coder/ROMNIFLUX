@@ -42,6 +42,14 @@
     <label>MIC LEVEL</label>
     <input type="range" id="micgain" min="0" max="200" value="100"/>
   </div>
+  <div class="panel" id="zoompanel" style="display:none">
+    <label>ZOOM (camera optics)</label>
+    <input type="range" id="zoomslider" min="1" max="3" step="0.1" value="1"/>
+  </div>
+  <div class="panel" id="zoomhint" style="display:none">
+    <label>ZOOM</label>
+    <p style="font-size:11px;color:#9aa3b5;margin:4px 0 0">This phone cannot zoom its own camera lens. Zoom from the studio instead: the Zoom dropdown on the camera row.</p>
+  </div>
   <div class="panel" id="qualpanel" style="display:none">
     <label>QUALITY</label>
     <select id="quality">
@@ -96,6 +104,7 @@ async function ensureMedia() {
     audioTrack = dest.stream.getAudioTracks()[0];
   }
   $('preview').srcObject = new MediaStream([videoTrack]);
+  setupZoom();
   const st = videoTrack.getSettings();
   status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
 }
@@ -297,6 +306,7 @@ async function swapVideo() {
   $('preview').srcObject = new MediaStream([videoTrack]);
   const sender = pc ? pc.getSenders().find(x => x.track && x.track.kind === 'video') : null;
   if (sender) { try { await sender.replaceTrack(t); } catch (e) { status('Studio link: ' + e.message, 'bad'); } }
+  setupZoom();
   const st = t.getSettings();
   return `${st.width || '?'}x${st.height || '?'}`;
 }
@@ -313,6 +323,28 @@ $('quality').onchange = async () => {
 };
 
 $('micgain').oninput = e => { if (micGainNode) micGainNode.gain.value = muted ? 0 : Number(e.target.value) / 100; };
+
+/* Real zoom: the phone's own optics when the camera supports it (most Android
+   phones do, iPhone does not). The chosen zoom survives a camera flip. */
+let zoomVal = 1;
+async function setupZoom() {
+  let cap = null;
+  try { const c = videoTrack && videoTrack.getCapabilities ? videoTrack.getCapabilities() : null; cap = c && c.zoom; } catch (e) {}
+  const panel = $('zoompanel'), hint = $('zoomhint'), rng = $('zoomslider');
+  if (!cap) { panel.style.display = 'none'; hint.style.display = ''; return; }
+  panel.style.display = ''; hint.style.display = 'none';
+  rng.min = cap.min; rng.max = cap.max; rng.step = cap.step || (cap.max - cap.min) / 100 || 0.1;
+  rng.value = Math.min(Math.max(zoomVal, cap.min), cap.max);
+  applyZoom();
+}
+async function applyZoom() {
+  if (!videoTrack) return;
+  try {
+    const c = videoTrack.getCapabilities ? videoTrack.getCapabilities() : null;
+    if (c && c.zoom) await videoTrack.applyConstraints({ advanced: [{ zoom: zoomVal }] });
+  } catch (e) {}
+}
+$('zoomslider').oninput = e => { zoomVal = Number(e.target.value); applyZoom(); };
 
 $('mute').onclick = () => {
   muted = !muted;

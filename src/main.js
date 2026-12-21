@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=7';
+import { Compositor } from './engine/compositor.js?v=8';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 3:15 PM WAT · v48 · more fonts, bars backdrop, auto read';
+const BUILD = 'Dec 21 2026 3:35 PM WAT · v49 · camera zoom (studio + phone)';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -204,6 +204,7 @@ function renderSources() {
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
+        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media') ? `<select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
@@ -251,6 +252,14 @@ $('multiview').addEventListener('click', e => {
   const t = e.target.closest('.mv-tile'); if (!t) return;
   const id = Number(t.dataset.mv); if (!id) return;
   takeToProgram(id);
+});
+/* Zoom on a camera/phone/media row: digital zoom applied where the picture
+   is drawn, so it lands on air no matter what the phone can do. */
+$('source-list').addEventListener('change', e => {
+  const sel = e.target.closest('select[data-zoom]'); if (!sel) return;
+  const id = Number(sel.dataset.zoom);
+  studio.comp.setZoom(id, Number(sel.value));
+  log('zoom ' + sel.value + 'x: ' + ((studio.comp.sources.get(id) || {}).label || id));
 });
 $('source-list').addEventListener('click', e => {
   if (!e.target.closest('button')) {          // clicking the row/thumbnail = preview it

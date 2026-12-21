@@ -73,7 +73,7 @@ export class Compositor {
   stop() { if (this._raf) cancelAnimationFrame(this._raf); }
 
   addSource(src) {
-    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), lastDrawn: null };
+    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), zoom: src.zoom || 1, lastDrawn: null };
     // offscreen holder keeps the last good frame for never-black behaviour
     entry.hold = document.createElement('canvas');
     entry.hold.width = this.canvas.width; entry.hold.height = this.canvas.height;
@@ -169,6 +169,13 @@ export class Compositor {
     return 0;
   }
 
+  /* Digital zoom: the picture is drawn zoom× larger around the centre; the
+     canvas crops the overflow. Works on any phone, no camera support needed. */
+  setZoom(id, z) {
+    const e = this.sources.get(id); if (!e) return;
+    e.zoom = Math.max(1, Math.min(4, Number(z) || 1));
+  }
+
   _fitDraw(g, frame, entry = {}, cw = this.canvas.width, ch = this.canvas.height) {
     const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
     if (!sw || !sh) return;
@@ -176,7 +183,8 @@ export class Compositor {
     const swap = rot % 180 !== 0;
     const ew = swap ? sh : sw, eh = swap ? sw : sh;
     const s = Math.min(cw / ew, ch / eh);
-    const w = sw * s, h = sh * s;
+    const z = (entry && entry.zoom > 1) ? entry.zoom : 1;
+    const w = sw * s * z, h = sh * s * z;
     g.save();
     g.translate(cw / 2, ch / 2);
     g.rotate(rot * Math.PI / 180);
