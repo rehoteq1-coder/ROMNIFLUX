@@ -1,6 +1,6 @@
 /* ROMNIFLUX v3 — Studio wiring. */
 import { Compositor } from './engine/compositor.js?v=12';
-import { CaptionDesk } from './engine/captions.js?v=2';
+import { CaptionDesk } from './engine/captions.js?v=3';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 9:25 PM WAT · v58 · captions fixed: clear status, reliable audio, test button';
+const BUILD = 'Dec 21 2026 9:20 PM WAT · v59 · captions verified live: fresh model list for new keys';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -801,7 +801,7 @@ const captionDesk = new CaptionDesk({
   onChange: () => { try { studio.comp.setCaptions(captionDesk.on ? captionDesk.view() : null); } catch (e) {} }
 });
 function captionCfg() {
-  let s = { engine: 'gemini', lang: 'yo', key: '', model: 'gemini-2.5-flash' };
+  let s = { engine: 'gemini', lang: 'yo', key: '', model: 'gemini-3.5-flash-lite' };
   try { s = { ...s, ...(JSON.parse(lsGet(CAPT_KEY) || 'null') || {}) }; } catch (e) {}
   return s;
 }
@@ -820,7 +820,7 @@ $('cap-toggle').onclick = () => {
   captionDesk.engine = s.engine;
   captionDesk.lang = s.lang;
   captionDesk.key = (s.key || '').trim();
-  captionDesk.model = s.model || 'gemini-2.5-flash';
+  captionDesk.model = s.model || 'gemini-3.5-flash-lite';
   if (s.engine === 'gemini' && !captionDesk.key) { log('paste your free Gemini API key in the Captions panel first (aistudio.google.com)'); return; }
   captionDesk.start();
   $('cap-toggle').textContent = 'Stop captions';
@@ -843,7 +843,7 @@ $('cap-key').addEventListener('change', saveCaptionCfg);
   $('cap-engine').value = s.engine || 'gemini';
   $('cap-lang').value = s.lang || 'yo';
   $('cap-key').value = s.key || '';
-  $('cap-model').value = s.model || 'gemini-2.5-flash';
+  $('cap-model').value = s.model || 'gemini-3.5-flash-lite';
   $('cap-key-row').style.display = s.engine === 'gemini' ? '' : 'none';
 }
 
