@@ -243,6 +243,16 @@ export class CaptionDesk {
   }
   async _translate(text, to) {
     try {
+      /* Route 1: the free translate endpoint — no key, no quota, works even
+         while the Gemini API is jammed. Route 2: Chrome's on-device
+         Translator, which only exists where the language pack downloaded. */
+      const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + this.lang + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
+      const res = await fetch(url);
+      if (res.ok) {
+        const j = await res.json();
+        const out = (j[0] || []).map((p) => p[0] || '').join('');
+        if (out && out.trim()) return out.trim();
+      }
       if (typeof Translator === 'undefined') return '';
       const kk = this.lang + '>' + to;
       if (this._trans.has(kk)) {
