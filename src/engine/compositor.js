@@ -38,7 +38,7 @@ export class Compositor {
        on air moves, hold ~12fps; recordings and the projector feed stay
        alive, the laptop stays cool. */
     const loop = (now) => {
-      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && this.logo.spin)) ? 40 : 80);
+      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && (this.logo.spin || this.logo.anim))) ? 40 : 80);
       if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
       this._raf = requestAnimationFrame(loop);
     };
@@ -392,13 +392,21 @@ export class Compositor {
 
   setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
 
-  setLogo(l) { this.logo = l && l.img ? { ...l } : null; this.render(); }
+  setLogo(l) { this.logo = l && (l.img || (l.anim && l.anim.frames && l.anim.frames.length)) ? { ...l } : null; this.render(); }
 
   /* Church logo watermark: drawn on the program output at a chosen corner.
      Lifts above the info ticker when both are on; steps under the LIVE badge
      when sitting top-right. */
   _drawLogo(ctx) {
-    const img = this.logo.img;
+    /* Animated logo: pick the frame the clock says is on air; a still logo
+       keeps its one image. Everything after this draws the same way. */
+    let img = this.logo.img;
+    if (this.logo.anim && this.logo.anim.frames && this.logo.anim.frames.length) {
+      const A = this.logo.anim, t = performance.now() % A.total;
+      let acc = 0, idx = A.frames.length - 1;
+      for (let i = 0; i < A.frames.length; i++) { acc += A.durations[i]; if (t < acc) { idx = i; break; } }
+      img = A.frames[idx];
+    }
     if (!img || !img.width || !img.height) return;
     const cw = this.canvas.width, ch = this.canvas.height;
     const sc = ch / 720;

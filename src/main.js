@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 1:30 PM WAT · v45 · camera fix caught by the operator';
+const BUILD = 'Dec 21 2026 2:15 PM WAT · v46 · animated logo plays on air';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -662,7 +662,41 @@ $('season-decor').onchange = () => applyDecor();
 /* Church logo: uploaded once, sits on the program output in a chosen corner.
    Stored locally in the browser, so it survives reloads and works offline. */
 const LOGO_KEY = 'romniflux.logo';
-const logoMeta = { img: null };
+const logoMeta = { img: null, anim: null };
+/* Animated church logo: an uploaded GIF or WebP with more than one frame is
+   decoded once into ImageBitmaps (capped: 120 frames, 512px long edge, ~48MB
+   budget) and the compositor redraws the right frame each pass, so the logo
+   plays on air. A browser without ImageDecoder keeps the still first frame. */
+async function decodeLogoFrames(dataUrl) {
+  if (!('ImageDecoder' in window)) return null;
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    if (!/^(image\/gif|image\/webp)/.test(blob.type)) return null;
+    const dec = new ImageDecoder({ data: blob, type: blob.type, preferAnimation: true });
+    await dec.tracks.ready;
+    const track = dec.tracks.selectedTrack;
+    if (!track || (track.frameCount || 0) < 2) return null;
+    const n = Math.min(track.frameCount || 1, 120);
+    const frames = [], durations = [];
+    let budget = 0;
+    for (let i = 0; i < n; i++) {
+      const r = await dec.decode({ frameIndex: i });
+      const img = r.image;
+      const w = img.displayWidth || img.codedWidth, h = img.displayHeight || img.codedHeight;
+      const long = Math.max(w, h), cap = 512;
+      let rw = w, rh = h;
+      if (long > cap) { const k = cap / long; rw = Math.round(w * k); rh = Math.round(h * k); }
+      const bmp = await createImageBitmap(img, { resizeWidth: rw, resizeHeight: rh });
+      const d = Math.max(20, Math.round((img.duration || 100000) / 1000));
+      img.close();
+      frames.push(bmp); durations.push(d); budget += rw * rh * 4;
+      if (budget > 48 * 1024 * 1024) break;
+    }
+    if (frames.length < 2) { frames.forEach(f => f.close()); return null; }
+    const total = durations.reduce((a, b) => a + b, 0);
+    return { frames, durations, total };
+  } catch (e) { return null; }
+}
 function logoState() {
   let s = { data: '', pos: 'bottom-right', size: 10, spin: 0, on: false };
   try { s = { ...s, ...(JSON.parse(lsGet(LOGO_KEY) || 'null') || {}) }; } catch (e) {}
@@ -675,7 +709,7 @@ function applyLogo(show) {
   s.size = Number($('logo-size').value);
   s.spin = Number($('logo-spin').value) || 0;
   try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (e) {}
-  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size, spin: s.spin } : null);
+  const paint = () => studio.comp.setLogo(s.on && logoMeta.img ? { img: logoMeta.img, pos: s.pos, size: s.size, spin: s.spin, anim: logoMeta.anim } : null);
   if (s.on && !logoMeta.img && s.data) {
     const im = new Image();
     im.onload = () => { logoMeta.img = im; paint(); };
@@ -697,8 +731,12 @@ $('logo-file').addEventListener('change', (e) => {
     const im = new Image();
     im.onload = () => {
       logoMeta.img = im;
-      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin });
+      if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin, anim: logoMeta.anim });
       log('church logo loaded (' + Math.round(f.size / 1024) + ' KB)');
+      decodeLogoFrames(s.data).then((a) => {
+        if (a) { logoMeta.anim = a; log('animated logo: ' + a.frames.length + ' frames playing'); if (s.on) studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin, anim: a }); }
+        else if (!('ImageDecoder' in window)) log('animated logos need a newer Chrome here; showing the first frame');
+      });
     };
     im.onerror = () => log('that file is not a readable image');
     im.src = s.data;
@@ -728,7 +766,11 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   if (s.data) $('logo-name').textContent = 'Logo saved';
   if (s.on && s.data) {
     const im = new Image();
-    im.onload = () => { logoMeta.img = im; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size }); };
+    im.onload = () => {
+      logoMeta.img = im;
+      studio.comp.setLogo({ img: im, pos: s.pos, size: s.size });
+      decodeLogoFrames(s.data).then((a) => { if (a) { logoMeta.anim = a; studio.comp.setLogo({ img: im, pos: s.pos, size: s.size, spin: s.spin, anim: a }); } });
+    };
     im.src = s.data;
   }
 }
