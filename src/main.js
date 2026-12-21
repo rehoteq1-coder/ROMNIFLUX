@@ -3,7 +3,7 @@ import { Compositor } from './engine/compositor.js?v=7';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=12';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=13';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
 import { MessageBoard } from './engine/messageboard.js?v=5';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 2:25 PM WAT · v46 · animated logo plays on air';
+const BUILD = 'Dec 21 2026 2:45 PM WAT · v47 · subtitle-bar hymn style';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -941,7 +941,7 @@ function refreshHymnPanel() {
   const e = studio.hymnBoards.get(hymnActiveId);
   const info = e.board.info();
   const langName = e.lang === 'yo' ? 'Yoruba' : e.lang === 'en' ? 'English' : 'Yoruba + English';
-  $('hymn-now').textContent = `Hymn ${info.n} · ${langName}`;
+  $('hymn-now').textContent = `Hymn ${info.n} · ${langName}` + (info.sub ? ` · ${info.sub}` : '');
   $('hymn-page').textContent = `${info.page} / ${info.of}`;
   document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.classList.toggle('sel', b.dataset.hlang === e.lang));
 }
@@ -1049,6 +1049,16 @@ $('msg-add').onclick = () => {
 wireStyle('hymn', 'hymn-font', 'hymn-size', 'hymn-size-val', 'h', 'hymn-panel');
 wireStyle('bible', 'bible-font', 'bible-size', 'bible-size-val', 'b', 'bible-panel');
 wireStyle('message', 'msg-font', 'msg-size', 'msg-size-val', 'm', 'msg-panel');
+
+/* Verse style: full panel, or the subtitle-bars look. In bars mode the Verse
+   buttons walk the verse line by line and roll verse to verse. */
+{
+  const vs = $('hymn-vstyle'), sl = $('hymn-sublines'), st0 = boardStyle('hymn');
+  vs.value = st0.subtitle ? 'bars' : 'full';
+  sl.value = String(st0.subLines || 2);
+  const applyVS = () => applyStyle('hymn', { subtitle: vs.value === 'bars', subLines: Number(sl.value) });
+  vs.onchange = applyVS; sl.onchange = applyVS;
+}
 
 /* Countdown board: a ticking time to service start, dressed in the season
    look like every other board. Length is picked from dropdowns. */

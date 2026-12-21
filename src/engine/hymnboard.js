@@ -68,8 +68,8 @@ export class HymnBoard {
     canvas.width = 1280; canvas.height = 720;
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
-    this.hymn = null; this.lang = 'both'; this.pages = []; this.pageIdx = 0;
-    this.st = { font: 'Segoe UI', scale: 100, align: 'left' };
+    this.hymn = null; this.lang = 'both'; this.pages = []; this.pageIdx = 0; this.lineIdx = 0;
+    this.st = { font: 'Segoe UI', scale: 100, align: 'left', subtitle: false, subLines: 2 };
     this._paint();
   }
   style(o) { this.st = Object.assign(this.st, o || {}); this._paint(); }
@@ -77,15 +77,48 @@ export class HymnBoard {
   set(hymn, lang) {
     this.hymn = hymn; this.lang = lang;
     this.pages = hymnPages(hymn, lang);
-    this.pageIdx = 0; this._paint();
+    this.pageIdx = 0; this.lineIdx = 0; this._paint();
   }
   setLang(lang) { this.set(this.hymn, lang); }
   step(d) {
     if (!this.pages.length) return;
+    if (this.st.subtitle) {
+      /* Bars mode: the Verse buttons walk the verse line by line and roll
+         from verse to verse, karaoke style. */
+      const sd = this._subData(this.pageIdx);
+      if (sd.total) {
+        const li = (this.lineIdx || 0) + d;
+        if (li >= sd.total) { this.pageIdx = (this.pageIdx + 1) % this.pages.length; this.lineIdx = 0; }
+        else if (li < 0) {
+          const prev = (this.pageIdx - 1 + this.pages.length) % this.pages.length;
+          this.pageIdx = prev;
+          this.lineIdx = Math.max(0, this._subData(prev).total - (this.st.subLines || 2));
+        } else this.lineIdx = li;
+        this._paint(); return;
+      }
+    }
     this.pageIdx = (this.pageIdx + d + this.pages.length) % this.pages.length;
+    this.lineIdx = 0;
     this._paint();
   }
-  info() { return { n: this.hymn ? this.hymn.n : '', page: this.pageIdx + 1, of: this.pages.length }; }
+  info() {
+    if (this.st.subtitle && this.hymn) {
+      const sd = this._subData(this.pageIdx);
+      return { n: this.hymn.n, page: (this.lineIdx || 0) + 1, of: Math.max(1, sd.total), sub: sd.label };
+    }
+    return { n: this.hymn ? this.hymn.n : '', page: this.pageIdx + 1, of: this.pages.length };
+  }
+  /* Raw lines of one page for the bars mode: Yoruba and English side lists,
+     the operator's edits win when present. */
+  _subData(idx) {
+    const p = this.pages[idx] || {};
+    const ov = (this.overrides || {})[idx];
+    const clean = arr => (arr || []).map(x => (x || '').trim()).filter(Boolean);
+    const yl = clean(ov && ov.y ? ov.y : (p.y ? p.y.t : []));
+    const el = clean(ov && ov.e ? ov.e : (p.e ? p.e.t : []));
+    const label = p.y ? (p.y.c ? 'Chorus' : p.y.s ? 'Tonic sol-fa' : (p.y.v != null ? `Verse ${p.y.v}` : '')) : (p.e ? 'Verse' : '');
+    return { yl, el, total: Math.max(yl.length, el.length), label };
+  }
   /* Edit support: the operator can fix a page's wording before it goes on air.
      A line holding only --- separates the Yoruba block from the English one. */
   pageText(idx) {
@@ -141,6 +174,7 @@ export class HymnBoard {
   _paintBg(g, W, H) {
     const st = this.st || {};
     g.clearRect(0, 0, W, H);
+    if (st.subtitle) return;   /* subtitle bars: clear canvas, bars only, nothing behind */
     const a = Math.max(0, Math.min(100, st.bgAlpha != null ? Number(st.bgAlpha) : 100)) / 100;
     const bg = st.bg != null ? st.bg : 'brand';
     if (bg === 'none' || a <= 0) return;
@@ -188,6 +222,7 @@ export class HymnBoard {
       this.lastPaint = { kind: 'hymn', empty: true };
       return;
     }
+    if (this.st.subtitle) { this._paintSub(g, W, H); return; }
     const h = this.hymn;
     const pad = 70;
     // header
@@ -266,5 +301,57 @@ export class HymnBoard {
     g.textAlign = 'right'; g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
     g.shadowBlur = 0;
     this.lastPaint = { kind: 'hymn', empty: false, no: h.n, title, se: h.se || '', blocks: blocksOut, pageLabel: lbl ? `${lbl} · ${info.page} of ${info.of}` : `${info.page} of ${info.of}` };
+  }
+  /* Subtitle-bars look: rounded see-through bars low on the picture, one hymn
+     line per bar, the current window of the verse. English rides under its
+     Yoruba line in a slimmer bar when Both is on. */
+  _paintSub(g, W, H) {
+    const h = this.hymn, sd = this._subData(this.pageIdx);
+    if (!sd.total) return;
+    const base = Math.round(46 * (this.st.scale || 100) / 100);
+    const win = Math.max(1, this.st.subLines || 2);
+    const start = this.lineIdx || 0;
+    const n = Math.min(win, sd.total - start);
+    const sizeY = base, sizeE = Math.max(18, Math.round(base * 0.72));
+    const maxW = Math.round(W * 0.84), padX = 30, padY = 11, gap = 9;
+    const items = [];
+    for (let k = 0; k < n; k++) {
+      const i = start + k;
+      if (sd.yl[i] != null) items.push({ lines: this._wrap([sd.yl[i]], sizeY, maxW), size: sizeY, color: '#ffffff', strong: true });
+      if (sd.el[i] != null) items.push({ lines: this._wrap([sd.el[i]], sizeE, maxW), size: sizeE, color: '#e6e9f6', strong: false });
+    }
+    if (!items.length) return;
+    g.textBaseline = 'middle';
+    const heights = items.map(it => it.lines.length * it.size * 1.25 + padY * 2);
+    const totalH = heights.reduce((x, yv) => x + yv, 0) + gap * (items.length - 1);
+    let y = H - 52 - totalH;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], bh = heights[i];
+      g.font = this.fontCss(it.size, it.strong ? 700 : 500);
+      let tw = 0; for (const l of it.lines) tw = Math.max(tw, g.measureText(l).width);
+      const bw = Math.min(W * 0.9, tw + padX * 2), bx = (W - bw) / 2;
+      g.fillStyle = it.strong ? 'rgba(22,23,30,0.68)' : 'rgba(22,23,30,0.5)';
+      this._rrect(g, bx, y, bw, bh, Math.min(bh / 2, 26));
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 6;
+      g.fillStyle = it.color; g.textAlign = 'center';
+      const lh = it.size * 1.25;
+      let ty = y + bh / 2 - (it.lines.length - 1) * lh / 2;
+      for (const l of it.lines) { g.fillText(l, W / 2, ty); ty += lh; }
+      g.restore();
+      g.textAlign = 'left';
+      y += bh + gap;
+    }
+    this.lastPaint = { kind: 'hymn', empty: false, subtitle: true, no: h.n, pageLabel: sd.label };
+  }
+  _rrect(g, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, h / 2, w / 2));
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath(); g.fill();
   }
 }
