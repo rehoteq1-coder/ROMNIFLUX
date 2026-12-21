@@ -129,25 +129,12 @@ export class CompanionHub {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
         if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
         if (pc.connectionState === 'disconnected') {
-          // brief drops recover on their own; re-pair only after 15s of dead air
-          entry.discTimer = setTimeout(() => {
-            if (['disconnected', 'failed'].includes(pc.connectionState)) {
-              this._stopStall(code);
-              if (entry.unsub) entry.unsub();
-              try { pc.close(); } catch (e2) {}
-              this.peers.delete(code);
-              offerRef.remove().catch(() => {});
-              this.onStatus(`camera ${code}: lost, waiting for the phone to rejoin`);
-            }
-          }, 15000);
+          // v45: a weak moment is never a teardown; the held picture covers it.
+          this.onStatus(`camera ${code}: link weak, holding`);
         }
         if (pc.connectionState === 'failed') {
           this._stopStall(code);
-          if (entry.unsub) entry.unsub();
-          try { pc.close(); } catch (e2) {}
-          this.peers.delete(code);
-          offerRef.remove().catch(() => {});
-          this.onStatus(`camera ${code}: failed, waiting for the phone to rejoin`);
+          this.onStatus(`camera ${code}: failed \u2014 re-pair the phone manually`);
         }
       };
       try {
@@ -301,12 +288,8 @@ export class CompanionHub {
            gets reeled in. 45s keeps brief hot-spot squeezes from tearing the
            link down. */
         if (Date.now() - this._stallSince.get(code) < 45000) return;
-        this.onStatus(`camera ${code}: picture frozen, reeling it back in`);
+        this.onStatus(`camera ${code}: picture frozen over 45s, holding`);
         this._stopStall(code);
-        if (p.unsub) p.unsub();
-        clearTimeout(p.discTimer);
-        try { p.pc.close(); } catch (e) {}
-        this.peers.delete(code);
       } catch (e) {}
     }, 3000);
     this._stallTimers.set(code, t);

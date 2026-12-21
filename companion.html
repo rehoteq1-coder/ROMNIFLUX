@@ -270,8 +270,8 @@ async function pairLocal() {
 function stateLabel(s) {
   if (s === 'connected') return 'Connected to studio — look at the big screen';
   if (s === 'connecting') return 'Reaching the studio…';
-  if (s === 'failed') return 'Connection failed, retrying…';
-  if (s === 'disconnected') return 'Studio dropped, reconnecting…';
+  if (s === 'failed') return 'Connection lost \u2014 tap Start to re-pair.';
+  if (s === 'disconnected') return 'Studio link weak \u2014 holding on…';
   return 'Connection: ' + s;
 }
 
@@ -333,21 +333,13 @@ async function reacquireWake() {
   } catch (e) {}
 }
 
-/* Auto-rejoin watchdog: every few seconds, if the link is not healthy, re-pair
-   on the same code with no hands on the phone. A brief hiccup heals on its
-   own, so only a link that stays bad (or fails outright) triggers a re-pair. */
-setInterval(() => {
-  if (!code) return;
-  const st = pc ? pc.connectionState : null;
-  if (st === 'connected' || st === 'connecting' || st === 'new') { badSince = 0; return; }
-  if (!badSince) badSince = Date.now();
-  if (st === 'failed' || Date.now() - badSince > 10000) retry();
-}, 5000);
+/* v45: the auto-rejoin watchdog is gone, by the operator's call. A weak link
+   now shows as a held picture, never a teardown; if a link truly dies, the
+   phone re-pairs by hand with one tap on Start. */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   reacquireWake();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-  if (code && (!pc || !['connected', 'connecting', 'new'].includes(pc.connectionState))) retry();
 });
 
 function retry() {
