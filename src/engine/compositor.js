@@ -177,6 +177,18 @@ export class Compositor {
     this.render();   // zoom acts at once, never waits for the next loop tick
   }
 
+  /* A source's picture onto a small monitor canvas, honouring its zoom and
+     rotation, so the row and multiview previews show the zoom the moment it
+     is picked instead of ignoring it. */
+  drawThumb(canvas, id) {
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#101318'; g.fillRect(0, 0, canvas.width, canvas.height);
+    const e = this.sources.get(id); if (!e || !e.el) return;
+    const el = e.el;
+    if (el instanceof HTMLVideoElement && (el.readyState < 2 || !el.videoWidth)) return;
+    try { this._fitDraw(g, el, e, canvas.width, canvas.height); } catch (err) {}
+  }
+
   _fitDraw(g, frame, entry = {}, cw = this.canvas.width, ch = this.canvas.height) {
     const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
     if (!sw || !sh) return;

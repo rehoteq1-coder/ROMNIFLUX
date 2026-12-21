@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 4:35 PM WAT · v53 · snappier zoom, 8 transition styles, hymn number first, bar colours';
+const BUILD = 'Dec 21 2026 5:10 PM WAT · v54 · zoom lands instantly, trays fold to tabs, camera slots stay shut';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -410,9 +410,11 @@ function slotState(s, text, color) {
   const st = s.row.querySelector(`[data-slotstate="${s.n}"]`);
   if (st) { st.textContent = text ? '· ' + text : ''; st.style.color = color || '#94a3b8'; }
 }
-async function showSlotCode(s, code) {
+async function showSlotCode(s, code, open = false) {
   s.code = code;
-  slotState(s, 'waiting'); toggleSlotBody(s, true);
+  /* the QR body stays folded shut (the tab is enough) unless the operator
+     just generated a fresh code to scan; a camera connecting closes it too */
+  slotState(s, 'waiting'); toggleSlotBody(s, open);
   s.row.querySelector(`[data-slotcode="${s.n}"]`).textContent = code.split('').join(' ');
   const qr = s.row.querySelector(`[data-slotqr="${s.n}"]`);
   qr.style.display = 'inline-block';
@@ -424,7 +426,7 @@ async function genSlotCode(s) {
   try {
     const code = studio.companions.newCode();
     await studio.companions.openSession(code);
-    await showSlotCode(s, code);
+    await showSlotCode(s, code, true);
     log(`camera slot ${s.n} ready on code ${code}`);
   } catch (e) {
     log('companion pairing failed: ' + e.message);
@@ -956,7 +958,7 @@ function refreshHymnPanel() {
   document.querySelectorAll('#hymn-panel [data-hlang]').forEach(b => b.classList.toggle('sel', b.dataset.hlang === e.lang));
 }
 
-function addHymnSource(h, lang) {
+function addHymnSource(h, lang, fromUser = false) {
   const canvas = document.createElement('canvas');
   const board = new HymnBoard(canvas);
   board.style(boardStyle('hymn'));
@@ -965,6 +967,7 @@ function addHymnSource(h, lang) {
   studio.hymnBoards.set(id, { board, hymn: h, lang: lang || 'both' });
   hymnActiveId = id;
   refreshHymnPanel();
+  if (fromUser) openTray('hymn-panel-h');
   return id;
 }
 
@@ -996,7 +999,7 @@ $('hymn-search').oninput = e => renderHymnResults(e.target.value);
 $('hymn-results').onclick = e => {
   const row = e.target.closest('.hymn-row'); if (!row) return;
   const h = HYMNS.find(x => String(x.n) === row.dataset.n); if (!h) return;
-  addHymnSource(h, 'both');
+  addHymnSource(h, 'both', true);
   $('hymn-overlay').classList.remove('open');
   log(`hymn ${h.n} added`);
 };
@@ -1039,6 +1042,7 @@ function createMessageSource(text) {
   const id = addSourceStream({ label: 'Message', type: 'message', el: canvas, stream: null });
   studio.messageBoards.set(id, { board, text });
   msgActiveId = id;
+  openTray('msg-panel-h');
   return id;
 }
 
@@ -1127,6 +1131,7 @@ function addCountdownSource() {
   studio.countBoards.set(id, { board });
   countActiveId = id;
   refreshCountdownPanel();
+  openTray('cd-panel-h');
   log('countdown board added');
   return id;
 }
@@ -1152,6 +1157,7 @@ function addLowerThirdSource() {
   studio.thirdBoards.set(id, { board });
   thirdActiveId = id;
   refreshThirdPanel();
+  openTray('lt-panel-h');
   log('lower third added (hidden until you press Show)');
   return id;
 }
@@ -1195,6 +1201,7 @@ function addStingerSource() {
   studio.stingerBoards.set(id, { board });
   stingerActiveId = id;
   refreshStingerPanel();
+  openTray('st-panel-h');
   log('stinger added: type the lines, put it OVER the program, then Play now');
   return id;
 }
@@ -1309,7 +1316,7 @@ function refreshBiblePanel() {
   document.querySelectorAll('#bible-panel [data-blang]').forEach(b => b.classList.toggle('sel', b.dataset.blang === e.lang));
 }
 
-function addBibleSource(bi, chap, from, to, lang = 'both') {
+function addBibleSource(bi, chap, from, to, lang = 'both', fromUser = false) {
   const canvas = document.createElement('canvas');
   const board = new BibleBoard(canvas);
   board.style(boardStyle('bible'));
@@ -1318,6 +1325,7 @@ function addBibleSource(bi, chap, from, to, lang = 'both') {
   studio.bibleBoards.set(id, { board, bi, chap, from, to, lang, ref: board.ref });
   bibleActiveId = id;
   refreshBiblePanel();
+  if (fromUser) openTray('bible-panel-h');
 }
 
 function fillBookSelects() {
@@ -1361,7 +1369,7 @@ $('bible-add').onclick = () => {
   let from, to;
   if (m) { from = Number(m[1]); to = m[2] ? Number(m[2]) : from; }
   if (from > total) { from = to = null; }
-  addBibleSource(bi, chap, from, to);
+  addBibleSource(bi, chap, from, to, 'both', true);
   $('bible-overlay').classList.remove('open');
   log(`bible ${bibleData.kjv[bi].name} ${chap + 1} added`);
 };
@@ -1405,17 +1413,46 @@ $('edit-overlay').onclick = e => { if (e.target.id === 'edit-overlay') $('edit-o
 /* Source previews: a small live picture of every source in the list. */
 setInterval(() => {
   document.querySelectorAll('canvas[data-thumb]').forEach(c => {
-    const g = c.getContext('2d');
-    g.fillStyle = '#101318'; g.fillRect(0, 0, c.width, c.height);
-    const entry = studio.comp.sources.get(Number(c.dataset.thumb));
-    const el = entry && entry.el;
-    if (!el) return;
-    try {
-      if (el.tagName === 'VIDEO' && (el.readyState < 2 || !el.videoWidth)) return;
-      g.drawImage(el, 0, 0, c.width, c.height);
-    } catch (e) {}
+    studio.comp.drawThumb(c, Number(c.dataset.thumb));
   });
+  updateTrayLabels();
 }, 700);
+
+/* Collapsible trays: every top-level panel folds into a tidy tab, and a click
+   on the tab opens it for work. The hymn tray's tab reads the hymn number.
+   Choices are remembered; Transition, Audio and Broadcast stay open. */
+const TRAY_KEY = 'romniflux.trays';
+const TRAY_OPEN_DEFAULT = ['Transition', 'Audio', 'Broadcast'];
+function trayKey(head) { return head.id || ('tray:' + (head.dataset.orig || head.textContent.trim())); }
+function updateTrayLabel(head) {
+  if (!head.dataset.orig) head.dataset.orig = head.textContent.trim();
+  if (head.id !== 'hymn-panel-h') return;
+  let n = '';
+  for (const e of studio.hymnBoards.values()) { const b = e.board; if (b && b.hymn) { n = b.hymn.n; break; } }
+  head.textContent = (head.classList.contains('closed') && n) ? `Hymn ${n}` : head.dataset.orig;
+}
+function updateTrayLabels() {
+  const hh = $('hymn-panel-h'); if (hh) updateTrayLabel(hh);
+}
+function setTray(head, closed, save = true) {
+  head.classList.toggle('closed', closed);
+  let el = head.nextElementSibling;
+  while (el && !el.classList.contains('panel-h')) { el.style.display = closed ? 'none' : ''; el = el.nextElementSibling; }
+  if (save) { try { const m = JSON.parse(lsGet(TRAY_KEY) || '{}'); m[trayKey(head)] = closed ? 1 : 0; lsSet(TRAY_KEY, JSON.stringify(m)); } catch (e) {} }
+  updateTrayLabel(head);
+}
+const TRAY_HEADS = [...document.querySelectorAll('.panel-h')].filter(h =>
+  (h.id && /-panel-h$/.test(h.id)) || TRAY_OPEN_DEFAULT.includes(h.textContent.trim()) ||
+  ['Companion phone cameras', 'System log', 'Graphs', 'Display', 'Title & on-air text', 'Info ticker', 'Up Next', 'Church logo'].includes(h.textContent.trim()));
+TRAY_HEADS.forEach(head => {
+  head.classList.add('trayhead');
+  let saved = null;
+  try { const m = JSON.parse(lsGet(TRAY_KEY) || '{}'); if (trayKey(head) in m) saved = m[trayKey(head)] === 1; } catch (e) {}
+  const closed = saved != null ? saved : !TRAY_OPEN_DEFAULT.includes(head.textContent.trim());
+  setTray(head, closed, false);
+  head.onclick = () => setTray(head, !head.classList.contains('closed'));
+});
+function openTray(headId) { const h = $(headId); if (h && h.classList.contains('trayhead')) setTray(h, false); }
 
 
 /* Service lock: pins the hymns, Bible passages and special message the
