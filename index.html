@@ -510,6 +510,25 @@
       <option value="170">Fast crawl</option>
     </select>
     <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" id="cap-panel-h" style="margin-top:14px;">Captions (AI live)</div>
+    <div id="cap-panel">
+      <select id="cap-lang" style="width:100%;">
+        <option value="yo" selected>Spoken language: Yoruba</option>
+        <option value="en">Spoken language: English</option>
+        <option value="ha">Spoken language: Hausa</option>
+        <option value="ig">Spoken language: Igbo</option>
+      </select>
+      <select id="cap-engine" style="margin-top:6px;">
+        <option value="gemini" selected>Gemini engine (best for Yoruba)</option>
+        <option value="browser">Browser engine (free, instant)</option>
+      </select>
+      <div id="cap-key-row" style="margin-top:6px;">
+        <input type="password" id="cap-key" placeholder="Gemini API key (free at aistudio.google.com)" style="width:100%; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"/>
+        <div class="muted" style="font-size:11px; margin-top:3px;">The key stays on this laptop only. Get one free at aistudio.google.com</div>
+      </div>
+      <button id="cap-toggle" style="margin-top:8px;">Start captions</button>
+      <span id="cap-status" class="muted" style="margin-left:6px; font-size:11px;">Off</span>
+    </div>
     <div class="panel-h" style="margin-top:14px;">Up Next</div>
     <input type="text" id="upnext-text" placeholder="What's next e.g. Choir Ministration" style="font-size:12px;"/>
     <select id="upnext-hold" style="margin-top:6px;">
@@ -545,7 +564,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=45"></script>
+<script type="module" src="src/main.js?v=46"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

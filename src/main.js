@@ -1,5 +1,6 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=11';
+import { Compositor } from './engine/compositor.js?v=12';
+import { CaptionDesk } from './engine/captions.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -22,7 +23,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 8:40 PM WAT · v56 · new logo upload replaces the old one fully';
+const BUILD = 'Dec 21 2026 9:00 PM WAT · v57 · live captions: Yoruba + English, spoken line + translation';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -788,6 +789,54 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
     };
     im.src = s.data;
   }
+}
+
+/* Live captions (AI): the CaptionDesk listens and turns speech into text;
+   the compositor paints the caption bars on the program output. Settings
+   (engine, language, key) live in this browser only. */
+const CAPT_KEY = 'romniflux.captions';
+const captionDesk = new CaptionDesk({
+  log,
+  onChange: () => { try { studio.comp.setCaptions(captionDesk.on ? captionDesk.view() : null); } catch (e) {} }
+});
+function captionCfg() {
+  let s = { engine: 'gemini', lang: 'yo', key: '' };
+  try { s = { ...s, ...(JSON.parse(lsGet(CAPT_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function saveCaptionCfg() {
+  try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value })); } catch (e) {}
+}
+$('cap-toggle').onclick = () => {
+  if (captionDesk.on) {
+    captionDesk.stop();
+    $('cap-toggle').textContent = 'Start captions';
+    $('cap-status').textContent = 'Off';
+    log('captions off');
+    return;
+  }
+  const s = captionCfg();
+  captionDesk.engine = s.engine;
+  captionDesk.lang = s.lang;
+  captionDesk.key = (s.key || '').trim();
+  if (s.engine === 'gemini' && !captionDesk.key) { log('paste your free Gemini API key in the Captions panel first (aistudio.google.com)'); return; }
+  captionDesk.start();
+  $('cap-toggle').textContent = 'Stop captions';
+  $('cap-status').textContent = s.engine === 'gemini' ? 'Listening · Gemini engine' : 'Listening · browser engine';
+  log('captions on');
+};
+['cap-engine', 'cap-lang'].forEach((id) => $(id).addEventListener('change', () => {
+  saveCaptionCfg();
+  $('cap-key-row').style.display = $('cap-engine').value === 'gemini' ? '' : 'none';
+  if (captionDesk.on) log('engine/language change takes effect from the next Start');
+}));
+$('cap-key').addEventListener('change', saveCaptionCfg);
+{
+  const s = captionCfg();
+  $('cap-engine').value = s.engine || 'gemini';
+  $('cap-lang').value = s.lang || 'yo';
+  $('cap-key').value = s.key || '';
+  $('cap-key-row').style.display = s.engine === 'gemini' ? '' : 'none';
 }
 
 function saveDests() { lsSet(DEST_KEY, JSON.stringify(studio.dests)); lsSet('romniflux.destsChangedAt', String(Date.now())); renderDests(); }

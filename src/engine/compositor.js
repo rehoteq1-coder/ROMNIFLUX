@@ -29,6 +29,7 @@ export class Compositor {
     this._decoRects = [];
     this._snow = null;
     this._snowT = 0;
+    this.captions = null;         // live AI captions {on, lines, interim}
   }
 
   start() {
@@ -368,6 +369,7 @@ export class Compositor {
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
+    if (this.captions) this._drawCaptions(this.ctx);
     if (this.upnext) this._drawUpNext(this.ctx);
     if (this.decor && this._seasonKey() !== 'ordinary') this._drawSeasonDecor(this.ctx);
     if (this.previewCanvas) this._renderPreviewBus();
@@ -377,6 +379,69 @@ export class Compositor {
   /* 'Up Next' announcement: a gold-chip card that slides in above the ticker,
      announces the next item of the service, and clears itself on a hold. */
   setUpNext(u) { this.upnext = u ? { ...u, born: performance.now() } : null; this.render(); }
+
+  setCaptions(c) { this.captions = c && (c.on || (c.lines || []).length || c.interim) ? { ...c } : null; this.render(); }
+
+  /* Live caption bars: the spoken line on a dark rounded bar, its translation
+     on the bar beneath in soft gold. Same visual family as the hymn subtitle
+     bars; sits above the ticker, never touches the broadcast path. */
+  _drawCaptions(ctx) {
+    const cw = this.canvas.width, ch = this.canvas.height, k = cw / 1280;
+    const C = this.captions || {};
+    const lines = (C.lines || []).slice(-2);
+    const inter = String(C.interim || '').trim();
+    if (inter && lines.length >= 2) lines.shift();
+    const entries = lines.map((l) => ({ text: l.spoken || '', sub: l.other || '' }));
+    if (inter) entries.push({ text: inter, dim: true });
+    if (!entries.length) return;
+    const pad = 18 * k, gap = 10 * k, maxW = cw * 0.84;
+    const fs = 30 * k, fs2 = 21 * k;
+    const wrap = (text, font, w) => {
+      ctx.font = font;
+      const words = String(text).split(/\s+/), out = [];
+      let cur = '';
+      for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (ctx.measureText(t).width > w && cur) { out.push(cur); cur = wd; } else cur = t; }
+      if (cur) out.push(cur);
+      return out.slice(0, 2);
+    };
+    const blocks = entries.map((e) => {
+      const big = wrap(e.text, '600 ' + fs + 'px "Segoe UI", Arial, sans-serif', maxW - pad * 2);
+      const small = e.sub ? wrap(e.sub, '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif', maxW - pad * 2) : [];
+      const h = pad * 1.6 + big.length * fs * 1.28 + (small.length ? small.length * fs2 * 1.3 + 6 * k : 0);
+      return { ...e, big, small, h };
+    });
+    const widthOf = (b) => {
+      ctx.font = '600 ' + fs + 'px "Segoe UI", Arial, sans-serif';
+      let w = 0;
+      b.big.forEach((t) => { w = Math.max(w, ctx.measureText(t).width); });
+      ctx.font = '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif';
+      b.small.forEach((t) => { w = Math.max(w, ctx.measureText(t).width); });
+      return Math.min(maxW, Math.max(w, 60 * k) + pad * 2);
+    };
+    const lift = (this.ticker && this.ticker.on) ? 64 * k : 0;
+    let y = ch - lift - 26 * k;
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i], w = widthOf(b), y0 = y - b.h;
+      ctx.save();
+      ctx.fillStyle = b.dim ? 'rgba(12,12,32,.55)' : 'rgba(10,10,28,.74)';
+      ctx.beginPath(); ctx.roundRect((cw - w) / 2, y0, w, b.h, 12 * k); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const fb = '600 ' + fs + 'px "Segoe UI", Arial, sans-serif';
+      let ty = y0 + pad * 0.8;
+      ctx.fillStyle = '#ffffff'; ctx.font = fb;
+      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+      b.big.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs * 0.64); ty += fs * 1.28; });
+      ctx.shadowBlur = 0;
+      if (b.small.length) {
+        ty += 4 * k;
+        ctx.fillStyle = '#fde68a'; ctx.font = '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif';
+        b.small.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs2 * 0.65); ty += fs2 * 1.3; });
+      }
+      ctx.restore();
+      ctx.textAlign = 'left';
+      y = y0 - gap;
+    }
+  }
 
   _drawUpNext(ctx) {
     const t = this.upnext, cw = this.canvas.width, ch = this.canvas.height;
