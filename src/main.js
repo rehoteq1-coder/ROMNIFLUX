@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 2:15 PM WAT · v46 · animated logo plays on air';
+const BUILD = 'Dec 21 2026 2:20 PM WAT · v46 · animated logo plays on air (decode fix)';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -670,9 +670,10 @@ const logoMeta = { img: null, anim: null };
 async function decodeLogoFrames(dataUrl) {
   if (!('ImageDecoder' in window)) return null;
   try {
-    const blob = await (await fetch(dataUrl)).blob();
-    if (!/^(image\/gif|image\/webp)/.test(blob.type)) return null;
-    const dec = new ImageDecoder({ data: blob, type: blob.type, preferAnimation: true });
+    /* ImageDecoder wants raw bytes, not a Blob: hand it the ArrayBuffer. */
+    const buf = await (await fetch(dataUrl)).arrayBuffer();
+    const type = /^data:image\/webp/.test(dataUrl) ? 'image/webp' : 'image/gif';
+    const dec = new ImageDecoder({ data: buf, type: type, preferAnimation: true });
     await dec.tracks.ready;
     const track = dec.tracks.selectedTrack;
     if (!track || (track.frameCount || 0) < 2) return null;
@@ -695,7 +696,7 @@ async function decodeLogoFrames(dataUrl) {
     if (frames.length < 2) { frames.forEach(f => f.close()); return null; }
     const total = durations.reduce((a, b) => a + b, 0);
     return { frames, durations, total };
-  } catch (e) { return null; }
+  } catch (e) { try { log('animated logo could not decode: ' + (e && e.message || e)); } catch (x) {} return null; }
 }
 function logoState() {
   let s = { data: '', pos: 'bottom-right', size: 10, spin: 0, on: false };
@@ -727,7 +728,7 @@ $('logo-file').addEventListener('change', (e) => {
   r.onload = () => {
     $('logo-name').textContent = f.name;
     const s = logoState(); s.data = String(r.result || '');
-    try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) {}
+    try { lsSet(LOGO_KEY, JSON.stringify(s)); } catch (err) { log('logo is large, it plays this session but may not survive a refresh'); }
     const im = new Image();
     im.onload = () => {
       logoMeta.img = im;
