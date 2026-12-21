@@ -174,6 +174,7 @@ export class Compositor {
   setZoom(id, z) {
     const e = this.sources.get(id); if (!e) return;
     e.zoom = Math.max(1, Math.min(4, Number(z) || 1));
+    this.render();   // zoom acts at once, never waits for the next loop tick
   }
 
   _fitDraw(g, frame, entry = {}, cw = this.canvas.width, ch = this.canvas.height) {
@@ -503,6 +504,24 @@ export class Compositor {
       if (pg) this._drawSource(ctx, pg, 1, null);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x, ch); ctx.clip();
       this._drawSource(ctx, pv, 1, null); ctx.restore();
+    } else if (tr.mode === 'slide-left' || tr.mode === 'slide-right' || tr.mode === 'slide-up') {
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      ctx.save();
+      if (tr.mode === 'slide-left') ctx.translate(cw * (1 - t), 0);
+      else if (tr.mode === 'slide-right') ctx.translate(-cw * (1 - t), 0);
+      else ctx.translate(0, ch * (1 - t));
+      this._drawSource(ctx, pv, 1, null);
+      ctx.restore();
+    } else if (tr.mode === 'zoom') {
+      if (pg) this._drawSource(ctx, pg, 1, null);
+      const s = 0.25 + 0.75 * t;
+      ctx.save(); ctx.globalAlpha = t;
+      ctx.translate(cw / 2, ch / 2); ctx.scale(s, s); ctx.translate(-cw / 2, -ch / 2);
+      this._drawSource(ctx, pv, 1, null);
+      ctx.restore();
+    } else if (tr.mode === 'black') {
+      if (t < 0.5) { if (pg) this._drawSource(ctx, pg, 1 - t * 2, null); }
+      else this._drawSource(ctx, pv, (t - 0.5) * 2, null);
     }
   }
 
@@ -510,7 +529,7 @@ export class Compositor {
   state() {
     return {
       program: this.program, preview: this.preview,
-      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient })),
+      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient, zoom: s.zoom || 1 })),
       overlay: this.overlay,
       transition: { ...this.transition }
     };

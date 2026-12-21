@@ -321,7 +321,13 @@ export class HymnBoard {
       if (sd.yl[i] != null) items.push({ lines: this._wrap([sd.yl[i]], sizeY, maxW), size: sizeY, color: '#ffffff', strong: true });
       if (sd.el[i] != null) items.push({ lines: this._wrap([sd.el[i]], sizeE, maxW), size: sizeE, color: '#e6e9f6', strong: false });
     }
+    /* the hymn number always comes first: a slim gold badge above the bars */
+    items.unshift({ lines: [`HYMN ${h.n}`], size: Math.max(15, Math.round(base * 0.5)), color: '#fbbf24', strong: true });
     if (!items.length) return;
+    /* bar colour + opacity are operator-settable (Bar colour / Bar opacity) */
+    const barCol = (this.st && this.st.barColor) || '#161720';
+    const bAlpha = (this.st && this.st.barAlpha != null) ? Math.max(0, Math.min(100, Number(this.st.barAlpha))) / 100 : null;
+    const fillFor = strong => bAlpha != null ? this._hexA(barCol, strong ? bAlpha : bAlpha * 0.74) : (strong ? 'rgba(22,23,30,0.68)' : 'rgba(22,23,30,0.5)');
     g.textBaseline = 'middle';
     const heights = items.map(it => it.lines.length * it.size * 1.25 + padY * 2);
     const totalH = heights.reduce((x, yv) => x + yv, 0) + gap * (items.length - 1);
@@ -331,7 +337,7 @@ export class HymnBoard {
       g.font = this.fontCss(it.size, it.strong ? 700 : 500);
       let tw = 0; for (const l of it.lines) tw = Math.max(tw, g.measureText(l).width);
       const bw = Math.min(W * 0.9, tw + padX * 2), bx = (W - bw) / 2;
-      g.fillStyle = it.strong ? 'rgba(22,23,30,0.68)' : 'rgba(22,23,30,0.5)';
+      g.fillStyle = fillFor(it.strong);
       this._rrect(g, bx, y, bw, bh, Math.min(bh / 2, 26));
       g.save();
       g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 6;
@@ -344,6 +350,12 @@ export class HymnBoard {
       y += bh + gap;
     }
     this.lastPaint = { kind: 'hymn', empty: false, subtitle: true, no: h.n, pageLabel: sd.label };
+  }
+  _hexA(hex, a) {
+    let hpx = String(hex || '').replace('#', '');
+    if (hpx.length === 3) hpx = hpx.split('').map(c => c + c).join('');
+    const n = parseInt(hpx || '161720', 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
   _rrect(g, x, y, w, h, r) {
     r = Math.max(0, Math.min(r, h / 2, w / 2));

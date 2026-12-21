@@ -194,7 +194,7 @@
         <button data-halign="right">Right</button>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
-        <span class="muted" style="font-size:11px">Background</span>
+        <span class="muted" style="font-size:11px" title="The full-screen layer behind everything">Backdrop</span>
         <select id="hymn-bg" style="flex:1">
           <option value="brand">Brand purple</option>
           <option value="solid">Solid colour</option>
@@ -207,6 +207,15 @@
         <span class="muted" style="font-size:11px">BG opacity</span>
         <input type="range" id="hymn-bgalpha" min="0" max="100" value="100" style="flex:1">
         <span id="hymn-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Bar colour</span>
+        <input type="color" id="hymn-barcolor" value="#161720" style="width:34px;height:26px;padding:0;border:0;background:none" title="Colour of the rounded bars behind the lyrics">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Bar opacity</span>
+        <input type="range" id="hymn-baralpha" min="0" max="100" value="68" style="flex:1">
+        <span id="hymn-baralpha-val" class="muted" style="font-size:11px">68</span>
       </div>
     </div>
     </div>
@@ -410,9 +419,16 @@
   <div class="col">
     <div class="panel-h">Transition</div>
     <div class="trans-group">
-      <button data-transition="cut" class="sel">CUT</button>
-      <button data-transition="dissolve">DISSOLVE</button>
-      <button data-transition="wipe">WIPE</button>
+      <select id="trans-style" style="flex:1">
+        <option value="cut">Cut · instant switch</option>
+        <option value="dissolve">Dissolve · fade over</option>
+        <option value="wipe">Wipe · edge across</option>
+        <option value="slide-left">Slide · new from right</option>
+        <option value="slide-right">Slide · new from left</option>
+        <option value="slide-up">Slide · new from below</option>
+        <option value="zoom">Zoom · grows in</option>
+        <option value="black">Dip to black</option>
+      </select>
     </div>
     <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
     <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
@@ -517,7 +533,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=41"></script>
+<script type="module" src="src/main.js?v=42"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

@@ -1,9 +1,9 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=8';
+import { Compositor } from './engine/compositor.js?v=9';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=14';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=15';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
 import { MessageBoard } from './engine/messageboard.js?v=5';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 4:20 PM WAT · v52 · hymn headings and stray lines cleaned';
+const BUILD = 'Dec 21 2026 4:35 PM WAT · v53 · snappier zoom, 8 transition styles, hymn number first, bar colours';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -215,6 +215,10 @@ function renderSources() {
       <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
       <span class="meter" data-meter="${s.id}"><b data-peak="${s.id}"></b><i></i></span>
     </div>`).join('') || '<div class="muted">No sources yet. Add a camera, colour mat or file.</div>';
+  document.querySelectorAll('#source-list select[data-zoom]').forEach(sel => {
+    const s = st.sources.find(x => x.id === Number(sel.dataset.zoom));
+    if (s && s.zoom > 1) sel.value = String(s.zoom);
+  });
   renderMultiview(st);
 }
 
@@ -285,12 +289,9 @@ $('add-screen').onclick = async () => { try { addSourceStream(await addDesktop()
 $('add-file').onchange = async e => { const f = e.target.files[0]; if (f) { try { addSourceStream(await addFile(f.name, f)); } catch (err) { log('media failed: ' + err.message); } } };
 
 /* Transitions */
-document.querySelectorAll('[data-transition]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-transition]').forEach(x => x.classList.remove('sel'));
-  b.classList.add('sel');
-  studio.comp.setTransitionMode(b.dataset.transition, Number($('trans-dur').value));
-});
-$('trans-dur').oninput = e => studio.comp.setTransitionMode(document.querySelector('[data-transition].sel')?.dataset.transition || 'cut', Number(e.target.value));
+$('trans-style').onchange = e => studio.comp.setTransitionMode(e.target.value, Number($('trans-dur').value));
+$('trans-style').value = studio.comp.state().transition.mode || 'cut';
+$('trans-dur').oninput = e => studio.comp.setTransitionMode($('trans-style').value, Number(e.target.value));
 $('take-btn').onclick = () => studio.comp.take();
 $('tbar').oninput = e => studio.comp.setTbar(1 - Number(e.target.value) / 1000);
 
@@ -1264,6 +1265,17 @@ $('cd-stop').onclick = () => {
 };
 
 wireBoardBg('hymn', 'hymn-bg', 'hymn-bgcolor', 'hymn-bgalpha', 'hymn-bgalpha-val');
+/* Bars mode: the rounded bars' own colour and opacity (Bar colour / Bar
+   opacity), separate from the Backdrop dropdown that governs the full screen. */
+{
+  const col = $('hymn-barcolor'), rng = $('hymn-baralpha'), val = $('hymn-baralpha-val');
+  const st0 = boardStyle('hymn');
+  col.value = st0.barColor || '#161720';
+  rng.value = st0.barAlpha != null ? st0.barAlpha : 68;
+  val.textContent = rng.value;
+  const applyBar = () => { val.textContent = rng.value; applyStyle('hymn', { barColor: col.value, barAlpha: Number(rng.value) }); };
+  col.oninput = applyBar; rng.oninput = applyBar;
+}
 wireBoardBg('bible', 'bible-bg', 'bible-bgcolor', 'bible-bgalpha', 'bible-bgalpha-val');
 wireBoardBg('message', 'msg-bg', 'msg-bgcolor', 'msg-bgalpha', 'msg-bgalpha-val');
 /* Bible display: bundled KJV (English) + Yoruba Bible as a canvas source.
