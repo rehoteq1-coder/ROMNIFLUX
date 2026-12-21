@@ -1,9 +1,9 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=9';
+import { Compositor } from './engine/compositor.js?v=11';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=15';
+import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
 import { MessageBoard } from './engine/messageboard.js?v=5';
@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 5:10 PM WAT · v54 · zoom lands instantly, trays fold to tabs, camera slots stay shut';
+const BUILD = 'Dec 21 2026 5:25 PM WAT · v55 · hymn pages transition in style: fade, slide, wipe, zoom';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -1099,6 +1099,13 @@ refreshCanvasFonts();
   const st0 = boardStyle('hymn');
   vs.value = st0.subtitle ? 'bars' : 'full';
   sl.value = String(st0.subLines || 2);
+}
+/* Page-move style: how the hymn animates from one verse to the next. */
+{
+  const fx = $('hymn-pagefx');
+  const stf = boardStyle('hymn');
+  fx.value = stf.pageFx != null ? stf.pageFx : 'fade';
+  fx.onchange = () => applyStyle('hymn', { pageFx: fx.value });
 }
 
 /* Auto read: the active hymn walks itself, verse by verse in full panel or

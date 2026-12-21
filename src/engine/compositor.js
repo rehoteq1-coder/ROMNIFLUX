@@ -38,7 +38,8 @@ export class Compositor {
        on air moves, hold ~12fps; recordings and the projector feed stay
        alive, the laptop stays cool. */
     const loop = (now) => {
-      const gap = this._hasLive() || this.transition.active || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && (this.logo.spin || this.logo.anim))) ? 40 : 80);
+      const fxHot = typeof window !== 'undefined' && window.ROMNIFLUX_FX_UNTIL && performance.now() < window.ROMNIFLUX_FX_UNTIL;
+      const gap = this._hasLive() || this.transition.active || fxHot || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && (this.logo.spin || this.logo.anim))) ? 40 : 80);
       if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
       this._raf = requestAnimationFrame(loop);
     };

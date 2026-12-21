@@ -80,8 +80,68 @@ export class HymnBoard {
     this.pageIdx = 0; this.lineIdx = 0; this._paint();
   }
   setLang(lang) { this.set(this.hymn, lang); }
+  /* Page-move effects: when the verse buttons or auto read advance the hymn,
+     the change animates in a chosen style instead of snapping. The new page
+     is painted once into a buffer; the old frame is snapshotted, then the
+     two are blended per style. Instant = plain repaint. */
+  _captureSnap() {
+    const s = this._snap || (this._snap = document.createElement('canvas'));
+    if (s.width !== this.canvas.width || s.height !== this.canvas.height) { s.width = this.canvas.width; s.height = this.canvas.height; }
+    const sg = s.getContext('2d');
+    sg.clearRect(0, 0, s.width, s.height);
+    sg.drawImage(this.canvas, 0, 0);
+    return s;
+  }
+  _pageFx() {
+    const fx = this.st && this.st.pageFx != null ? this.st.pageFx : 'fade';
+    return fx && fx !== 'none' ? fx : null;
+  }
+  _runFx(fx, snap) {
+    if (this._fxRaf) cancelAnimationFrame(this._fxRaf);
+    const g = this.g, W = this.canvas.width, H = this.canvas.height;
+    const buf = this._buf || (this._buf = document.createElement('canvas'));
+    if (buf.width !== W || buf.height !== H) { buf.width = W; buf.height = H; }
+    const bg = buf.getContext('2d');
+    bg.clearRect(0, 0, W, H);
+    this._paint(bg);   /* the new page, painted once */
+    const dur = Math.max(150, Math.min(2000, Number(this.st.pageFxMs) || 450));
+    try { window.ROMNIFLUX_FX_UNTIL = performance.now() + dur + 60; } catch (e) {}
+    const t0 = performance.now();
+    const anim = (now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      g.clearRect(0, 0, W, H);
+      if (fx === 'fade') {
+        g.globalAlpha = 1; g.drawImage(buf, 0, 0);
+        g.globalAlpha = 1 - t; g.drawImage(snap, 0, 0); g.globalAlpha = 1;
+      } else if (fx === 'slide-up') {
+        g.drawImage(buf, 0, 0);
+        g.drawImage(snap, 0, H * t);
+      } else if (fx === 'slide-down') {
+        g.drawImage(buf, 0, 0);
+        g.drawImage(snap, 0, -H * (1 - t));
+      } else if (fx === 'slide-left') {
+        g.drawImage(buf, 0, 0);
+        g.drawImage(snap, -W * t, 0);
+      } else if (fx === 'wipe') {
+        g.drawImage(buf, 0, 0);
+        g.save(); g.beginPath(); g.rect(0, 0, W * (1 - t), H); g.clip();
+        g.drawImage(snap, 0, 0); g.restore();
+      } else { /* zoom: the new page grows in over the old */
+        g.drawImage(snap, 0, 0);
+        const s = 0.55 + 0.45 * t;
+        g.save(); g.globalAlpha = t;
+        g.translate(W / 2, H / 2); g.scale(s, s); g.translate(-W / 2, -H / 2);
+        g.drawImage(buf, 0, 0); g.restore();
+      }
+      if (t < 1) this._fxRaf = requestAnimationFrame(anim);
+      else { this._fxRaf = null; g.clearRect(0, 0, W, H); this._paint(); }
+    };
+    this._fxRaf = requestAnimationFrame(anim);
+  }
   step(d) {
     if (!this.pages.length) return;
+    const fx = this._pageFx();
+    const snap = fx ? this._captureSnap() : null;
     if (this.st.subtitle) {
       /* Bars mode: the Verse buttons walk the verse line by line and roll
          from verse to verse, karaoke style. */
@@ -94,11 +154,13 @@ export class HymnBoard {
           this.pageIdx = prev;
           this.lineIdx = Math.max(0, this._subData(prev).total - (this.st.subLines || 2));
         } else this.lineIdx = li;
+        if (fx && snap) { this._runFx(fx, snap); return; }
         this._paint(); return;
       }
     }
     this.pageIdx = (this.pageIdx + d + this.pages.length) % this.pages.length;
     this.lineIdx = 0;
+    if (fx && snap) { this._runFx(fx, snap); return; }
     this._paint();
   }
   info() {
@@ -208,8 +270,8 @@ export class HymnBoard {
     v.addColorStop(0.75, 'rgba(0,0,20,0.05)'); v.addColorStop(1, 'rgba(0,0,20,0.5)');
     g.fillStyle = v; g.fillRect(0, 0, W, H);
   }
-  _paint() {
-    const g = this.g, W = this.canvas.width, H = this.canvas.height;
+  _paint(target) {
+    const g = target || this.g, W = this.canvas.width, H = this.canvas.height;
     this._paintBg(g, W, H);
     if (!this._shadowOn()) { g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4); }
     if (this._shadowOn()) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8; }
