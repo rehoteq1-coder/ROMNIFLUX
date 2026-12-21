@@ -33,6 +33,7 @@ export class CaptionDesk {
     this._wantStop = false;
     this._trans = new Map();
     this._triedModels = [];
+    this._fails = {};   // consecutive busy (429/503) failures per model
   }
   view() { return { on: this.on, lines: this.lines.slice(-2), interim: this.interim }; }
   _emit() { this.onChange(this.view()); }
@@ -41,6 +42,7 @@ export class CaptionDesk {
     this._wantStop = false;
     this.on = true;
     this._triedModels = [];
+    this._fails = {};
     if (this.engine === 'browser') this._startBrowser(); else this._startGemini();
     this._emit();
   }
@@ -144,7 +146,9 @@ export class CaptionDesk {
         } catch (e) { clearTimeout(to); lastErr = 'network'; this._status('Cannot reach Gemini (network)'); this.log('captions: could not reach Gemini (' + ((e && e.message) || e) + ')'); return; }
         clearTimeout(to);
         if (res.ok) {
-          if (model !== this.model) { this.model = model; this._triedModels = []; try { const s = JSON.parse(localStorage.getItem('romniflux.captions') || 'null'); if (s) { s.model = model; localStorage.setItem('romniflux.captions', JSON.stringify(s)); } } catch (e) {} }
+          this._fails[model] = 0;
+          this._triedModels = [];
+          if (model !== this.model) { this.model = model; this._persistModel(model); }
           const j = await res.json();
           const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
           this._absorb(parts.map((p) => p.text || '').join('\n'));
@@ -153,9 +157,25 @@ export class CaptionDesk {
         }
         const body = await res.text().catch(() => '');
         const msg = (() => { try { return (JSON.parse(body).error && JSON.parse(body).error.message) || body.slice(0, 140); } catch (e) { return body.slice(0, 140); } })();
-        if (res.status === 404 && model !== tryModels[tryModels.length - 1]) { this._triedModels.push(model); continue; }
+        if (res.status === 404) { this._triedModels.push(model); continue; }
         if (res.status === 400 || res.status === 403 || res.status === 401) { this._status('Gemini refused the key'); this.log('captions: Gemini refused the request (' + res.status + '): ' + msg); this.stop(); return; }
-        if (res.status === 429) { lastErr = 'busy'; this._status('Gemini busy, retrying...'); await new Promise((r2) => setTimeout(r2, 6000)); break; }
+        if (res.status === 429 || res.status === 503) {
+          /* High demand is transient: retry the same model once, then hop to
+             the next model in the chain so captions keep flowing. */
+          this._fails[model] = (this._fails[model] || 0) + 1;
+          const next = CAPT_MODELS.find((m) => m !== model && (this._fails[m] || 0) < 2);
+          if (this._fails[model] >= 2 && next) {
+            this.model = next;
+            this._persistModel(next);
+            this._status('Gemini busy on ' + model + ', switching to ' + next);
+            this.log('captions: ' + res.status + ' (high demand) on ' + model + ', switching to ' + next);
+          } else {
+            this._status('Gemini busy (high demand), retrying...');
+            this.log('captions: ' + res.status + ' (high demand) on ' + model + ', retrying');
+            await new Promise((r2) => setTimeout(r2, 5000));
+          }
+          break;
+        }
         lastErr = res.status;
         this._status('Gemini error ' + res.status);
         this.log('captions: Gemini call failed (' + res.status + '): ' + msg);
@@ -163,6 +183,9 @@ export class CaptionDesk {
       }
       if (lastErr && lastErr !== 'busy' && lastErr !== 'network') this.log('captions: engine gave up this round (' + lastErr + ')');
     } finally { this._busy = false; }
+  }
+  _persistModel(m) {
+    try { const s = JSON.parse(localStorage.getItem('romniflux.captions') || 'null') || {}; s.model = m; localStorage.setItem('romniflux.captions', JSON.stringify(s)); } catch (e) {}
   }
   _absorb(txt) {
     const t = String(txt || '').replace(/\*\*/g, '');

@@ -1,6 +1,6 @@
 /* ROMNIFLUX v3 — Studio wiring. */
 import { Compositor } from './engine/compositor.js?v=12';
-import { CaptionDesk } from './engine/captions.js?v=3';
+import { CaptionDesk } from './engine/captions.js?v=4';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 9:20 PM WAT · v59 · captions verified live: fresh model list for new keys';
+const BUILD = 'Dec 21 2026 9:45 PM WAT · v60 · captions ride through busy spells: retry, then model hop';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
