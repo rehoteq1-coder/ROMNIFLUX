@@ -1,21 +1,27 @@
-/* ROMNIFLUX live captions (AI).
+/* ROMNIFLUX live captions (AI), v2.
    Two engines behind one panel:
-   - "gemini": microphone audio in ~5s chunks goes to Google's Gemini API with
-     the operator's own free key (stays in this browser). It hears Yoruba
-     properly and returns the spoken line plus its translation in the other
-     language, all in one call.
+   - "gemini": microphone audio in ~5s chunks is decoded and converted to
+     16 kHz mono WAV right here in the browser (WAV is a format Google's API
+     accepts unconditionally), then sent to the Gemini API with the
+     operator's own free key (stays in this browser). One call returns the
+     spoken line plus its translation in the other language.
    - "browser": the browser's own speech recognition, instant and free; solid
      for English, but it only offers Yoruba if the browser ships it.
-   The desk only produces text; the compositor paints the caption bars, so
-   nothing in the broadcast or recording path changes. */
+   Every event lands in the panel's status line, so a silent engine is never
+   a mystery. The desk only produces text; the compositor paints the caption
+   bars, so nothing in the broadcast or recording path changes. */
+const CAPT_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+const CAPT_LANGS = { yo: 'Yoruba', en: 'English', ha: 'Hausa', ig: 'Igbo' };
 export class CaptionDesk {
   constructor(opts = {}) {
     this.log = opts.log || (() => {});
+    this.onStatus = opts.onStatus || (() => {});
     this.onChange = opts.onChange || (() => {});
     this.on = false;
     this.engine = 'gemini';
     this.lang = 'yo';
     this.key = '';
+    this.model = CAPT_MODELS[0];
     this.lines = [];      // finalized entries {spoken, other}
     this.interim = '';
     this._rec = null;
@@ -26,12 +32,15 @@ export class CaptionDesk {
     this._busy = false;
     this._wantStop = false;
     this._trans = new Map();
+    this._triedModels = [];
   }
   view() { return { on: this.on, lines: this.lines.slice(-2), interim: this.interim }; }
   _emit() { this.onChange(this.view()); }
+  _status(t) { this.onStatus(t); }
   start() {
     this._wantStop = false;
     this.on = true;
+    this._triedModels = [];
     if (this.engine === 'browser') this._startBrowser(); else this._startGemini();
     this._emit();
   }
@@ -48,36 +57,67 @@ export class CaptionDesk {
   }
   /* ---- Gemini engine ---- */
   async _startGemini() {
-    const LANGS = { yo: 'Yoruba', en: 'English', ha: 'Hausa', ig: 'Igbo' };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { this._status('No microphone access in this browser'); this.log('captions: this browser cannot open a microphone'); this.stop(); return; }
     try {
       this._stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } });
-    } catch (e) { this.log('captions: could not open the microphone (' + (e && e.name || '') + ')'); this.stop(); return; }
-    this.log('captions listening (' + (LANGS[this.lang] || '') + ', Gemini engine)');
+    } catch (e) { this._status('Microphone refused or missing'); this.log('captions: could not open the microphone (' + ((e && e.name) || '') + ')'); this.stop(); return; }
+    this._status('Listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini)...');
+    this.log('captions listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini engine, model ' + this.model + ')');
     this._recCycle();
   }
   _recCycle() {
     if (!this.on || !this._stream) return;
     const chunks = [];
     let r;
-    try { r = new MediaRecorder(this._stream); } catch (e) { this.log('captions: audio recording not supported in this browser'); this.stop(); return; }
+    try { r = new MediaRecorder(this._stream); } catch (e) { this._status('Audio recording not supported here'); this.stop(); return; }
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     r.onstop = () => {
       const blob = new Blob(chunks, { type: 'audio/webm' });
-      if (blob.size > 12000 && !this._wantStop) this._sendChunk(blob);
+      if (!this._wantStop) this._sendChunk(blob);
       if (this.on && !this._wantStop) this._restartT = setTimeout(() => this._recCycle(), 200);
     };
-    try { r.start(); } catch (e) { this.log('captions: recorder failed to start'); this.stop(); return; }
+    try { r.start(); } catch (e) { this._status('Recorder failed to start'); this.stop(); return; }
     this._rec = r;
     this._stopT = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) {} }, 5000);
+  }
+  /* Audio -> 16 kHz mono WAV, entirely in the browser: decode the webm the
+     recorder produced, downmix and resample with an OfflineAudioContext, then
+     hand-code the PCM WAV. WAV needs no special server support. */
+  async _chunkToWav(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ac = new AC();
+    try {
+      const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+      const rate = 16000;
+      const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate);
+      const src = off.createBufferSource();
+      src.buffer = buf;
+      src.connect(off.destination);
+      src.start();
+      const out = await off.startRendering();
+      const pcm = out.getChannelData(0);
+      const n = pcm.length;
+      const bytes = new ArrayBuffer(44 + n * 2);
+      const dv = new DataView(bytes);
+      const wstr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      wstr(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); wstr(8, 'WAVE'); wstr(12, 'fmt ');
+      dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+      wstr(36, 'data'); dv.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+      return new Blob([bytes], { type: 'audio/wav' });
+    } catch (e) { return null; }
+    finally { try { ac.close(); } catch (x) {} }
   }
   async _sendChunk(blob) {
     if (this._busy) return;
     this._busy = true;
     try {
-      const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(blob); });
-      const b64 = dataUrl.split(',')[1] || '';
-      const LANGS = { yo: 'Yoruba', en: 'English', ha: 'Hausa', ig: 'Igbo' };
-      const L = LANGS[this.lang] || 'the language being spoken';
+      const wav = await this._chunkToWav(blob);
+      if (!wav || wav.size < 4000) return;   // silence this round
+      const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(wav); });
+      const L = CAPT_LANGS[this.lang] || 'the language being spoken';
       const prompt = 'You are captioning a church service live. The service is mainly in ' + L + ' and English.\n'
         + 'Listen to this audio clip and transcribe ONLY clear human speech: ignore music, drums, noise, laughter and unclear talk.\n'
         + 'Reply in EXACTLY this format and nothing else:\n'
@@ -85,30 +125,51 @@ export class CaptionDesk {
         + 'EN: <its English translation; repeat the SPOKEN line if it is already English>\n'
         + 'YO: <its Yoruba translation; repeat the SPOKEN line if it is already Yoruba>\n'
         + 'If there is no clear speech, reply exactly: SPOKEN: (none)';
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(this.key), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'audio/webm', data: b64 } }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 300 }
-        })
-      });
-      if (!res.ok) {
-        if (res.status === 400 || res.status === 403) { this.log('captions: Gemini rejected the API key — check it in the Captions panel'); this.stop(); return; }
-        if (res.status === 429) { await new Promise((r) => setTimeout(r, 6000)); return; }
-        this.log('captions: Gemini call failed (' + res.status + ')');
-        return;
+      const tryModels = [this.model].concat(CAPT_MODELS.filter((m) => m !== this.model && !this._triedModels.includes(m)));
+      let lastErr = '';
+      for (const model of tryModels) {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), 20000);
+        let res;
+        try {
+          res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(this.key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctl.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'audio/wav', data: b64 } }] }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 300 }
+            })
+          });
+        } catch (e) { clearTimeout(to); lastErr = 'network'; this._status('Cannot reach Gemini (network)'); this.log('captions: could not reach Gemini (' + ((e && e.message) || e) + ')'); return; }
+        clearTimeout(to);
+        if (res.ok) {
+          if (model !== this.model) { this.model = model; this._triedModels = []; try { const s = JSON.parse(localStorage.getItem('romniflux.captions') || 'null'); if (s) { s.model = model; localStorage.setItem('romniflux.captions', JSON.stringify(s)); } } catch (e) {} }
+          const j = await res.json();
+          const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+          this._absorb(parts.map((p) => p.text || '').join('\n'));
+          lastErr = '';
+          break;
+        }
+        const body = await res.text().catch(() => '');
+        const msg = (() => { try { return (JSON.parse(body).error && JSON.parse(body).error.message) || body.slice(0, 140); } catch (e) { return body.slice(0, 140); } })();
+        if (res.status === 404 && model !== tryModels[tryModels.length - 1]) { this._triedModels.push(model); continue; }
+        if (res.status === 400 || res.status === 403 || res.status === 401) { this._status('Gemini refused the key'); this.log('captions: Gemini refused the request (' + res.status + '): ' + msg); this.stop(); return; }
+        if (res.status === 429) { lastErr = 'busy'; this._status('Gemini busy, retrying...'); await new Promise((r2) => setTimeout(r2, 6000)); break; }
+        lastErr = res.status;
+        this._status('Gemini error ' + res.status);
+        this.log('captions: Gemini call failed (' + res.status + '): ' + msg);
+        break;
       }
-      const j = await res.json();
-      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
-      this._absorb(parts.map((p) => p.text || '').join('\n'));
-    } catch (e) { this.log('captions: could not reach Gemini (' + ((e && e.message) || e) + ')'); }
-    finally { this._busy = false; }
+      if (lastErr && lastErr !== 'busy' && lastErr !== 'network') this.log('captions: engine gave up this round (' + lastErr + ')');
+    } finally { this._busy = false; }
   }
   _absorb(txt) {
-    const grab = (tag) => { const m = String(txt).match(new RegExp('^\\s*' + tag + '\\s*:\\s*(.+)$', 'mi')); return m ? m[1].trim() : ''; };
+    const t = String(txt || '').replace(/\*\*/g, '');
+    const grab = (tag) => { const m = t.match(new RegExp('(?:^|\\n)\\s*' + tag + '\\s*:\\s*(.+?)(?:\\n|$)', 'i')); return m ? m[1].trim() : ''; };
     const clean = (s) => s.replace(/^\(|\)$/g, '').trim();
-    const spoken = clean(grab('SPOKEN'));
+    let spoken = clean(grab('SPOKEN'));
+    if (!spoken) spoken = clean(t.split(/\n/).filter((l) => !/^\s*(EN|YO)\s*:/i.test(l)).join(' '));
     if (!spoken || spoken === 'none') return;
     const last = this.lines[this.lines.length - 1];
     if (last && last.spoken === spoken) return;
@@ -116,13 +177,13 @@ export class CaptionDesk {
     this.lines.push({ spoken, other });
     if (this.lines.length > 4) this.lines.shift();
     this.interim = '';
+    this._status('On air: ' + spoken.slice(0, 46));
     this._emit();
   }
   /* ---- Browser engine ---- */
   _startBrowser() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { this.log('captions: this browser has no built-in speech recognition — use the Gemini engine'); this.stop(); return; }
-    const NAMES = { yo: 'Yoruba', en: 'English', ha: 'Hausa', ig: 'Igbo' };
+    if (!SR) { this._status('No built-in speech recognition; use Gemini'); this.log('captions: this browser has no built-in speech recognition — use the Gemini engine'); this.stop(); return; }
     const codes = { yo: 'yo-NG', en: 'en-NG', ha: 'ha-NG', ig: 'ig-NG' };
     const r = new SR();
     r.lang = codes[this.lang] || 'en-NG';
@@ -137,22 +198,24 @@ export class CaptionDesk {
         } else inter += rr[0].transcript;
       }
       this.interim = inter.trim();
+      if (this.interim) this._status('Hearing: ' + this.interim.slice(0, 40));
       this._emit();
     };
     r.onerror = (e) => {
-      if (e.error === 'language-not-supported') { this.log("captions: this browser's recogniser doesn't offer " + (NAMES[this.lang] || 'that language') + ' — switch the engine to Gemini for it'); this.stop(); }
-      else if (e.error === 'not-allowed') { this.log('captions: microphone permission was refused'); this.stop(); }
-      else if (e.error === 'network') this.log('captions: the speech service is unreachable');
+      if (e.error === 'language-not-supported') { this._status("Browser can't hear " + (CAPT_LANGS[this.lang] || 'that language') + '; use Gemini'); this.log("captions: this browser's recogniser doesn't offer " + (CAPT_LANGS[this.lang] || 'that language') + ' — switch the engine to Gemini for it'); this.stop(); }
+      else if (e.error === 'not-allowed') { this._status('Microphone permission refused'); this.log('captions: microphone permission was refused'); this.stop(); }
+      else if (e.error === 'network') { this._status('Speech service unreachable'); this.log('captions: the speech service is unreachable'); }
     };
     r.onend = () => { if (this.on && !this._wantStop) this._restartT = setTimeout(() => { if (this.on && this._sr) { try { this._sr.start(); } catch (e) {} } }, 300); };
     this._sr = r;
-    try { r.start(); this.log('captions listening (' + (NAMES[this.lang] || '') + ', browser engine)'); } catch (e) { this.log('captions: could not start the recogniser'); this.stop(); }
+    try { r.start(); this._status('Listening (' + (CAPT_LANGS[this.lang] || '') + ', browser)...'); this.log('captions listening (' + (CAPT_LANGS[this.lang] || '') + ', browser engine)'); } catch (e) { this._status('Could not start the recogniser'); this.stop(); }
   }
   async _pushBrowserLine(t) {
     const entry = { spoken: t, other: '' };
     entry.other = await this._translate(t, this.lang === 'yo' ? 'en' : 'yo');
     this.lines.push(entry);
     if (this.lines.length > 4) this.lines.shift();
+    this._status('On air: ' + t.slice(0, 46));
     this._emit();
   }
   async _translate(text, to) {

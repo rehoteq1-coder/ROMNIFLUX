@@ -1,6 +1,6 @@
 /* ROMNIFLUX v3 — Studio wiring. */
 import { Compositor } from './engine/compositor.js?v=12';
-import { CaptionDesk } from './engine/captions.js?v=1';
+import { CaptionDesk } from './engine/captions.js?v=2';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 9:00 PM WAT · v57 · live captions: Yoruba + English, spoken line + translation';
+const BUILD = 'Dec 21 2026 9:25 PM WAT · v58 · captions fixed: clear status, reliable audio, test button';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -797,15 +797,16 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
 const CAPT_KEY = 'romniflux.captions';
 const captionDesk = new CaptionDesk({
   log,
+  onStatus: (t) => { try { $('cap-status').textContent = t; } catch (e) {} },
   onChange: () => { try { studio.comp.setCaptions(captionDesk.on ? captionDesk.view() : null); } catch (e) {} }
 });
 function captionCfg() {
-  let s = { engine: 'gemini', lang: 'yo', key: '' };
+  let s = { engine: 'gemini', lang: 'yo', key: '', model: 'gemini-2.5-flash' };
   try { s = { ...s, ...(JSON.parse(lsGet(CAPT_KEY) || 'null') || {}) }; } catch (e) {}
   return s;
 }
 function saveCaptionCfg() {
-  try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value })); } catch (e) {}
+  try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value, model: $('cap-model').value })); } catch (e) {}
 }
 $('cap-toggle').onclick = () => {
   if (captionDesk.on) {
@@ -819,11 +820,17 @@ $('cap-toggle').onclick = () => {
   captionDesk.engine = s.engine;
   captionDesk.lang = s.lang;
   captionDesk.key = (s.key || '').trim();
+  captionDesk.model = s.model || 'gemini-2.5-flash';
   if (s.engine === 'gemini' && !captionDesk.key) { log('paste your free Gemini API key in the Captions panel first (aistudio.google.com)'); return; }
   captionDesk.start();
   $('cap-toggle').textContent = 'Stop captions';
   $('cap-status').textContent = s.engine === 'gemini' ? 'Listening · Gemini engine' : 'Listening · browser engine';
   log('captions on');
+};
+$('cap-test').onclick = () => {
+  studio.comp.setCaptions({ on: true, lines: [{ spoken: 'E ku irole, omo ijo mimo', other: 'Good evening, children of God' }], interim: '' });
+  log('test caption on air for 7 seconds');
+  setTimeout(() => { if (!captionDesk.on) studio.comp.setCaptions(null); }, 7000);
 };
 ['cap-engine', 'cap-lang'].forEach((id) => $(id).addEventListener('change', () => {
   saveCaptionCfg();
@@ -836,6 +843,7 @@ $('cap-key').addEventListener('change', saveCaptionCfg);
   $('cap-engine').value = s.engine || 'gemini';
   $('cap-lang').value = s.lang || 'yo';
   $('cap-key').value = s.key || '';
+  $('cap-model').value = s.model || 'gemini-2.5-flash';
   $('cap-key-row').style.display = s.engine === 'gemini' ? '' : 'none';
 }
 
