@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 3:40 PM WAT · v78 · split view: a board can share the screen with the live picture, side by side or stacked, and the full picture returns on its own';
+const BUILD = 'Dec 22 2026 4:35 PM WAT · v79 · cameras fill the screen by default: each picture source gets a frame dropdown, fill the screen (crop the edges), fit inside (black bars) or stretch, so a vertical phone no longer shrinks the picture';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -212,7 +212,7 @@ function renderSources() {
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
-        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file') ? `<select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
+        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
@@ -226,6 +226,10 @@ function renderSources() {
   document.querySelectorAll('#source-list select[data-zoom]').forEach(sel => {
     const s = st.sources.find(x => x.id === Number(sel.dataset.zoom));
     if (s && s.zoom > 1) sel.value = String(s.zoom);
+  });
+  document.querySelectorAll('#source-list select[data-frame]').forEach(sel => {
+    const s = st.sources.find(x => x.id === Number(sel.dataset.frame));
+    if (s && s.fill) sel.value = s.fill;
   });
   renderMultiview(st);
   afRender();
@@ -300,6 +304,8 @@ $('multiview').addEventListener('click', e => {
 /* Zoom on a camera/phone/media row: digital zoom applied where the picture
    is drawn, so it lands on air no matter what the phone can do. */
 $('source-list').addEventListener('change', e => {
+  const selF = e.target.closest('select[data-frame]');
+  if (selF) { const id = Number(selF.dataset.frame); studio.comp.setFrame(id, selF.value); const s0 = studio.comp.sources.get(id); log('frame: ' + ((s0 && s0.label) || id) + ' now ' + (selF.selectedOptions[0] ? selF.selectedOptions[0].text : selF.value)); return; }
   const sel = e.target.closest('select[data-zoom]'); if (!sel) return;
   const id = Number(sel.dataset.zoom);
   studio.comp.setZoom(id, Number(sel.value));

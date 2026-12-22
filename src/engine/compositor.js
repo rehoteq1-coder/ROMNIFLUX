@@ -129,6 +129,15 @@ export class Compositor {
     this.split = s ? { dir: s.dir === 'h' ? 'h' : 'v', side: ['left', 'right', 'above', 'below'].includes(s.side) ? s.side : 'right' } : null;
     this.render();
   }
+  /* Frame mode (v79): how one source fills the screen. fill crops the
+     edges so the picture always covers, fit keeps the whole picture inside
+     with black bars, stretch ignores the aspect ratio. */
+  setFrame(id, mode) {
+    const e = this.sources.get(id);
+    if (!e) return;
+    e.fill = ['fill', 'fit', 'stretch'].includes(mode) ? mode : (e.type === 'camera' || e.type === 'companion' ? 'fill' : 'fit');
+    this.render();
+  }
   _drawSplit(ctx, ov) {
     const W = this.canvas.width, H = this.canvas.height;
     const dir = this.split.dir, side = this.split.side, gap = 4;
@@ -264,9 +273,18 @@ export class Compositor {
     const rot = this._rotFor(entry, sw, sh);
     const swap = rot % 180 !== 0;
     const ew = swap ? sh : sw, eh = swap ? sw : sh;
-    const s = Math.min(cw / ew, ch / eh);
+    /* v79: cameras and phones fill the screen by default (the edges crop),
+       so a vertical phone no longer shrinks the picture into black bars.
+       Boards and files keep the fit-inside behaviour. A per-source frame
+       dropdown can pick fill, fit or stretch. */
+    const fillMode = entry.fill || ((entry.type === 'camera' || entry.type === 'companion') ? 'fill' : 'fit');
     const z = (entry && entry.zoom > 1) ? entry.zoom : 1;
-    const w = sw * s * z, h = sh * s * z;
+    let w, h;
+    if (fillMode === 'stretch') { w = cw; h = ch; }
+    else {
+      const s = (fillMode === 'fill' ? Math.max(cw / ew, ch / eh) : Math.min(cw / ew, ch / eh)) * z;
+      w = sw * s; h = sh * s;
+    }
     g.save();
     g.translate(cw / 2, ch / 2);
     if (z > 1 && entry.zoomX != null) {
