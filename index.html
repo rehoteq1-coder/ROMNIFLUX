@@ -36,6 +36,9 @@
   .panel-h.trayhead.closed::after { content:'▸'; }
   .ptz-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; max-width:200px; }
   .ptz-pad button { padding:9px 0; font-size:14px; touch-action:none; }
+  #pagebar { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }
+  #pagebar button { flex:1 1 30%; min-width:60px; font-size:11px; padding:7px 4px; background:#0b1020; border:1px solid var(--rim); color:#cbd5e1; border-radius:8px; cursor:pointer; letter-spacing:0.5px; }
+  #pagebar button.on { border-color:var(--cyan); color:var(--cyan); font-weight:600; background:#0e1a2b; }
   .panel-h:first-child { margin-top:0; }
   #src-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
   #src-tabs button { font-size:11px; padding:5px 9px; }
@@ -431,7 +434,8 @@
     <div id="multiview" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; justify-content:center;"></div>
   </div>
   <div class="col">
-    <div class="panel-h">Transition</div>
+    <div id="pagebar"></div>
+    <div class="panel-h" data-page="studio">Transition</div>
     <div class="trans-group">
       <select id="trans-style" style="flex:1">
         <option value="cut">Cut · instant switch</option>
@@ -446,15 +450,15 @@
     </div>
     <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
     <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
-    <div class="panel-h">Audio</div>
+    <div class="panel-h" data-page="studio">Audio</div>
     <label class="muted" style="font-size:12px; display:block;">Master <span id="master-v">90</span>%</label>
     <input type="range" id="master-fader" min="0" max="100" value="90" style="width:100%"/>
     <div class="meter" data-meter="master"><b data-peak="master"></b><i></i></div>
     <div class="muted" style="font-size:12px;">Each source row has its own sound bar, fader and M (mute) button.</div>
-    <div class="panel-h">Graphs</div>
+    <div class="panel-h" data-page="stream">Graphs</div>
     <canvas id="stats-graph" width="268" height="100" style="width:100%; border-radius:6px; background:#0d1020;"></canvas>
     <div class="muted" id="stats-line" style="font-size:11px;">fps — · send —</div>
-    <div class="panel-h">Broadcast</div>
+    <div class="panel-h" data-page="stream">Broadcast</div>
     <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
     <div id="dest-list" style="margin-top:6px;"></div>
     <select id="dest-platform" style="margin-top:6px; width:100%" title="Pick your streaming platform, or Custom RTMP for any other server">
@@ -482,10 +486,10 @@
       <span id="live-state" class="badge">OFFLINE</span>
     </div>
     <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
-    <div class="panel-h">Display</div>
+    <div class="panel-h" data-page="studio">Display</div>
     <button id="display-start">Send program to projector page</button>
       <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Opens the projector window from this same address. The local exe also carries it to any device on the church WiFi: http://&lt;laptop-ip&gt;:8080/display.html</div>
-    <div class="panel-h" style="margin-top:14px;">Title &amp; on-air text</div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Title &amp; on-air text</div>
     <input type="text" id="ot-title" placeholder="On-air title e.g. Sunday Service" style="font-size:12px;"/>
     <input type="text" id="ot-sub" placeholder="Sub-line e.g. Dec 6 · Rehoteq Chapel" style="margin-top:6px; font-size:12px;"/>
     <select id="ot-mode" style="margin-top:6px;">
@@ -504,7 +508,7 @@
       <input type="checkbox" id="ot-live"/> Show LIVE badge
     </label>
     <button id="ot-toggle" style="margin-top:8px;">Show on air</button>
-    <div class="panel-h" style="margin-top:14px;">Info ticker</div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Info ticker</div>
     <textarea id="ticker-text" rows="3" placeholder="One announcement per line, scrolls live on air" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"></textarea>
     <select id="ticker-speed" style="margin-top:6px;">
       <option value="70">Slow crawl</option>
@@ -512,7 +516,7 @@
       <option value="170">Fast crawl</option>
     </select>
     <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
-    <div class="panel-h" id="cap-panel-h" style="margin-top:14px;">Captions (AI live)</div>
+    <div class="panel-h" id="cap-panel-h" style="margin-top:14px;" data-page="captions">Captions (AI live)</div>
     <div id="cap-panel">
       <select id="cap-lang" style="width:100%;">
         <option value="yo" selected>Spoken language: Yoruba</option>
@@ -537,7 +541,7 @@
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
     </div>
-    <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;">Camera desk (PTZ)</div>
+    <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;" data-page="cams">Camera desk (PTZ)</div>
     <div id="ptz-panel">
       <select id="ptz-cam" style="width:100%;"></select>
       <div id="ptz-add" style="display:none; margin-top:6px;">
@@ -586,7 +590,7 @@
       <input type="text" id="ptz-bridge" placeholder="Bridge address (default http://localhost:8091)" style="width:100%; margin-top:6px; font-size:11px; background:#0b1020; color:#94a3b8; border:1px solid #1e293b; border-radius:6px; padding:5px; box-sizing:border-box;"/>
       <div><span id="ptz-status" class="muted" style="font-size:11px;"></span></div>
     </div>
-    <div class="panel-h" style="margin-top:14px;">Up Next</div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Up Next</div>
     <input type="text" id="upnext-text" placeholder="What's next e.g. Choir Ministration" style="font-size:12px;"/>
     <select id="upnext-hold" style="margin-top:6px;">
       <option value="8000">Show for 8 seconds</option>
@@ -594,7 +598,7 @@
       <option value="0">Stay until I hide it</option>
     </select>
     <button id="upnext-show" style="margin-top:6px;">Show Up Next</button>
-    <div class="panel-h" style="margin-top:14px;">Church logo</div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Church logo</div>
     <button id="logo-pick" style="margin-top:6px;">Choose logo file</button>
     <span id="logo-name" style="margin-left:6px; font-size:11px; color:#94a3b8;">No file chosen</span>
     <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"/>
@@ -621,7 +625,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=50"></script>
+<script type="module" src="src/main.js?v=51"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

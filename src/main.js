@@ -24,7 +24,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 9:45 AM WAT · v62 · camera desk: drive any VISCA PTZ camera from the studio';
+const BUILD = 'Dec 22 2026 10:05 AM WAT · v63 · paging: the right rail is now pages — On air, Cameras, Captions, Stream, Studio';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -912,6 +912,42 @@ function ptzPing() {
 ptzRenderCams();
 ptzPing();
 
+/* Page tabs (v63): the right rail splits into calm pages instead of one
+   long scroll. The choice is remembered on this laptop. */
+const PAGES = [
+  { id: 'onair', label: 'On air' },
+  { id: 'cams', label: 'Cameras' },
+  { id: 'caps', label: 'Captions' },
+  { id: 'stream', label: 'Stream' },
+  { id: 'studio', label: 'Studio' }
+];
+let curPage = 'onair';
+try { curPage = localStorage.getItem('romniflux.page') || 'onair'; } catch (e) {}
+function setPage(p, save = true) {
+  curPage = p;
+  if (save) { try { localStorage.setItem('romniflux.page', p); } catch (e) {} }
+  document.querySelectorAll('.col .panel-h[data-page]').forEach((h) => {
+    const show = h.dataset.page === p;
+    h.style.display = show ? '' : 'none';
+    let el = h.nextElementSibling;
+    while (el && !(el.classList.contains('panel-h') && el.dataset.page)) {
+      el.style.display = show ? '' : 'none';
+      el = el.nextElementSibling;
+    }
+  });
+  document.querySelectorAll('#pagebar button').forEach((b) => b.classList.toggle('on', b.dataset.page === p));
+}
+(function initPages() {
+  const bar = document.getElementById('pagebar');
+  for (const p of PAGES) {
+    const b = document.createElement('button');
+    b.textContent = p.label; b.dataset.page = p.id;
+    b.onclick = () => setPage(p.id);
+    bar.appendChild(b);
+  }
+  setPage(PAGES.some((p) => p.id === curPage) ? curPage : 'onair', false);
+})();
+
 {
   const s = captionCfg();
   $('cap-engine').value = s.engine || 'gemini';
@@ -1592,7 +1628,7 @@ TRAY_HEADS.forEach(head => {
   setTray(head, closed, false);
   head.onclick = () => setTray(head, !head.classList.contains('closed'));
 });
-function openTray(headId) { const h = $(headId); if (h && h.classList.contains('trayhead')) setTray(h, false); }
+function openTray(headId) { const h = $(headId); if (h && h.classList.contains('trayhead')) { if (h.dataset.page) setPage(h.dataset.page, false); setTray(h, false); } }
 
 
 /* Service lock: pins the hymns, Bible passages and special message the
