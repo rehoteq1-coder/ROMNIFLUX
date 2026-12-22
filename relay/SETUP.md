@@ -1,4 +1,11 @@
-# ROMNIFLUX relay (GO LIVE) — one-time setup on the studio laptop
+# ROMNIFLUX relay
+
+## Camera desk (PTZ) — v62
+1. Keep ptz-bridge.py and ptz-bridge.cmd in this folder. Double-click ptz-bridge.cmd (first time only: install Python free from python.org and tick "Add python.exe to PATH").
+2. On each camera, switch on VISCA over IP in its own network menu (Canon CR-N: camera menu, Network section), and note its IP on the church network.
+3. In the studio, open the Camera desk (PTZ) panel, Add camera, name it and type its IP. Port 5678 is the default.
+4. Hold the arrows to pan/tilt, use Zoom +/-, and save up to 9 presets per camera (Save stores where the camera is pointing now, Show returns to it).
+5. The bridge only needs to run while you use the desk; leave its black window open. (GO LIVE) — one-time setup on the studio laptop
 
 GO LIVE sends the program feed from the studio page to MediaMTX running on the
 same laptop, and MediaMTX pushes it out to every destination you added

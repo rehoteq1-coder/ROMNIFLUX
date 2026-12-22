@@ -1,6 +1,7 @@
 /* ROMNIFLUX v3 — Studio wiring. */
 import { Compositor } from './engine/compositor.js?v=12';
 import { CaptionDesk } from './engine/captions.js?v=5';
+import { PtzDesk } from './engine/ptz.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -23,7 +24,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 21 2026 10:05 PM WAT · v61 · browser captions get translation even while Gemini is busy';
+const BUILD = 'Dec 22 2026 9:45 AM WAT · v62 · camera desk: drive any VISCA PTZ camera from the studio';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -838,6 +839,79 @@ $('cap-test').onclick = () => {
   if (captionDesk.on) log('engine/language change takes effect from the next Start');
 }));
 $('cap-key').addEventListener('change', saveCaptionCfg);
+
+/* Camera desk (v62): drives any VISCA-over-IP PTZ camera (Canon CR-N,
+   PTZOptics, AVer, Lumens...) through the tiny bridge beside the relay. */
+const ptz = new PtzDesk();
+function ptzStatus(t) { $('ptz-status').textContent = t; }
+function ptzRenderCams() {
+  const sel = $('ptz-cam');
+  sel.innerHTML = '';
+  if (!ptz.cams.length) { const o = document.createElement('option'); o.textContent = 'No camera saved yet'; sel.appendChild(o); }
+  for (const c of ptz.cams) {
+    const o = document.createElement('option');
+    o.value = c.id; o.textContent = c.name + ' (' + c.host + ':' + c.port + ')';
+    if (c.id === ptz.sel) o.selected = true;
+    sel.appendChild(o);
+  }
+  const o = document.createElement('option'); o.value = '__add'; o.textContent = 'Add a camera…';
+  sel.appendChild(o);
+}
+async function ptzDo(p) {
+  if (!ptz.cur()) { ptzStatus('Save a camera first'); return; }
+  const r = await p;
+  ptzStatus(r.ok ? ptz.cur().name + ' answered' : r.error);
+  if (!r.ok) log('ptz: ' + r.error);
+}
+$('ptz-cam').onchange = (e) => {
+  if (e.target.value === '__add') { $('ptz-add').style.display = ''; e.target.value = ptz.sel || ''; return; }
+  ptz.setSel(e.target.value);
+};
+$('ptz-add-btn').onclick = () => { $('ptz-add').style.display = ''; };
+$('ptz-cancel-cam').onclick = () => { $('ptz-add').style.display = 'none'; };
+$('ptz-save-cam').onclick = () => {
+  if (!$('ptz-host').value.trim()) { ptzStatus('Type the camera IP first'); return; }
+  ptz.add($('ptz-name').value, $('ptz-host').value, $('ptz-port').value);
+  $('ptz-name').value = $('ptz-host').value = $('ptz-port').value = '';
+  $('ptz-add').style.display = 'none';
+  ptzRenderCams();
+  const c = ptz.cur();
+  log('camera saved: ' + c.name + ' ' + c.host + ':' + c.port);
+  ptzStatus('Saved ' + c.name);
+};
+$('ptz-del').onclick = () => {
+  if (!ptz.cur()) return;
+  const gone = ptz.cur().name;
+  ptz.remove(ptz.sel); ptzRenderCams(); ptzStatus('Removed ' + gone);
+};
+$('ptz-speed').value = String(ptz.speed);
+$('ptz-speed').onchange = (e) => ptz.setSpeed(parseInt(e.target.value, 10) || 8);
+document.querySelectorAll('#ptz-panel [data-ptz]').forEach((b) => {
+  const dir = b.dataset.ptz;
+  if (dir === 'stop') { b.onclick = () => ptzDo(ptz.move('stop')); return; }
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); ptzDo(ptz.move(dir)); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => ptzDo(ptz.move('stop'))));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+document.querySelectorAll('#ptz-panel [data-ptzzoom]').forEach((b) => {
+  const z = b.dataset.ptzzoom;
+  if (z === 'stop') b.onclick = () => ptzDo(ptz.zoom('stop'));
+  else {
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); ptzDo(ptz.zoom(z)); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => ptzDo(ptz.zoom('stop'))));
+  }
+});
+$('ptz-preset-save').onclick = () => ptzDo(ptz.preset(parseInt($('ptz-preset').value, 10), true));
+$('ptz-preset-go').onclick = () => ptzDo(ptz.preset(parseInt($('ptz-preset').value, 10), false));
+$('ptz-home').onclick = () => ptzDo(ptz.home());
+$('ptz-bridge').value = ptz.bridge;
+$('ptz-bridge').addEventListener('change', (e) => { ptz.setBridge(e.target.value.trim() || 'http://localhost:8091'); ptzPing(); });
+function ptzPing() {
+  fetch(ptz.bridge.replace(/\/+$/, '') + '/health').then((r) => r.json()).then(() => ptzStatus('Bridge running')).catch(() => ptzStatus('Bridge not running — start ptz-bridge.cmd on this laptop'));
+}
+ptzRenderCams();
+ptzPing();
+
 {
   const s = captionCfg();
   $('cap-engine').value = s.engine || 'gemini';
