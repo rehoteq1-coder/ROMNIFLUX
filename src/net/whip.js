@@ -8,31 +8,32 @@ export class WhipPublisher {
     this._last = null;
   }
 
-  async start({ canvas, audioStream, endpoint }) {
+  async start({ canvas, audioStream, endpoint, quality }) {
     this._wanted = true;
-    this._last = { canvas, audioStream, endpoint };
+    this._last = { canvas, audioStream, endpoint, quality };
     this.onStatus('connecting');
     await this._connect();
   }
 
   async _connect() {
-    const { canvas, audioStream, endpoint } = this._last;
+    const { canvas, audioStream, endpoint, quality } = this._last;
+    const q = quality || 'high';
     const pc = new RTCPeerConnection();
     this.pc = pc;
     pc.oniceconnectionstatechange = () => this._watch();
     const vs = canvas.captureStream(30);
     vs.getVideoTracks().forEach(t => pc.addTrack(t, vs));
     if (audioStream) audioStream.getAudioTracks().forEach(t => pc.addTrack(t, audioStream));
-    /* Smooth on weak internet: a real bitrate cap and balanced degradation, so
-       when upload bandwidth tightens the picture steps down instead of
-       freezing, and audio stays joined to it. */
+    /* A real bitrate cap. High keeps resolution over frame rate so text and
+       small print stay crisp; Light steps the picture down so a weak upload
+       keeps moving instead of freezing. */
     try {
       const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
       if (sender) {
         const prm = sender.getParameters();
-        prm.degradationPreference = 'balanced';
+        prm.degradationPreference = q === 'light' ? 'balanced' : 'maintain-resolution';
         if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
-        prm.encodings[0].maxBitrate = 1200000;
+        prm.encodings[0].maxBitrate = q === 'light' ? 1200000 : 2500000;
         await sender.setParameters(prm);
       }
     } catch (e) { /* browser defaults are fine */ }

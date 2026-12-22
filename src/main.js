@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 11:59 PM WAT · v81 · smoother on weak internet: the stream steps its picture down instead of freezing when upload bandwidth tightens';
+const BUILD = 'Dec 23 2026 12:15 AM WAT · v82 · stream quality dropdown on the Broadcast panel: High keeps the sharp picture by default, Light steps down only when the internet is weak';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -1219,6 +1219,8 @@ $('dest-list').addEventListener('click', e => {
   studio.dests = studio.dests.filter(d => String(d.id) !== b.dataset.id);
   saveDests();
 });
+$('stream-quality').value = lsGet('romniflux.streamQ') || 'high';
+$('stream-quality').onchange = e => lsSet('romniflux.streamQ', e.target.value);
 $('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
 $('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
 $('relay-pack').onclick = () => {
@@ -1245,7 +1247,7 @@ $('go-live').onclick = async () => {
   if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
   try {
     await studio.audio.init();
-    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim() });
+    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim(), quality: lsGet('romniflux.streamQ') || 'high' });
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
 };

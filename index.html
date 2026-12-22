@@ -506,6 +506,13 @@
       <span id="live-state" class="badge">OFFLINE</span>
     </div>
     <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
+    <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+      <label for="stream-quality" style="font-size:11px; color:#94a3b8;">Stream quality</label>
+      <select id="stream-quality" style="font-size:11px;">
+        <option value="high">High: sharp picture, 2.5 Mbps</option>
+        <option value="light">Light: weak internet, 1.2 Mbps</option>
+      </select>
+    </div>
     <div class="panel-h" data-page="studio">Display</div>
     <button id="display-start">Send program to projector page</button>
       <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Opens the projector window from this same address. The local exe also carries it to any device on the church WiFi: http://&lt;laptop-ip&gt;:8080/display.html</div>
@@ -689,7 +696,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=70"></script>
+<script type="module" src="src/main.js?v=71"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
