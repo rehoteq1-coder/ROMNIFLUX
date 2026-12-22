@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 1:55 PM WAT · v73 · captions ride the program mix for real: the audio desk wakes before captions start and the log names the ear in use';
+const BUILD = 'Dec 22 2026 2:06 PM WAT · v74 · captions on the mix now name their inputs and say plainly when the mix is silent';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -897,6 +897,32 @@ $('cap-toggle').onclick = async () => {
     try { await studio.audio.init(); } catch (e) {}
     if (!studio.audio.channels || !studio.audio.channels.size) {
       log('captions: the program mix is empty right now. Attach the mixer line-in or a phone camera (phone mics ride into the mix), then restart captions; until then it would hear silence.');
+    } else {
+      const names = [];
+      studio.audio.channels.forEach((ch, id) => {
+        const src = studio.comp.sources.get(id);
+        names.push((src && src.label ? src.label : id) + (studio.audio.isMuted(id) ? ' (MUTED)' : ''));
+      });
+      log('captions program mix inputs: ' + names.join(', '));
+      /* Two seconds later, sample the desk: which inputs actually carry
+         sound, and is anything reaching the master mix at all. */
+      setTimeout(async () => {
+        if (!captionDesk.on || captionDesk.listen !== 'mix') return;
+        const live = [];
+        for (let i = 0; i < 5; i++) {
+          studio.audio.channels.forEach((ch, id) => {
+            const lv = studio.audio.level(id);
+            if (lv && lv > 0.03 && !live.includes(id)) live.push(id);
+          });
+          await new Promise((r2) => setTimeout(r2, 400));
+        }
+        if (!live.length) {
+          log('captions: the program mix is SILENT - the inputs above carry no sound. After a page reload every phone must re-pair before its mic returns to the mix, and check the M buttons and the mic gain slider on each phone.');
+        } else {
+          const who = live.map((id) => { const s2 = studio.comp.sources.get(id); return (s2 && s2.label) || id; });
+          log('captions: sound is reaching the mix from ' + who.join(', '));
+        }
+      }, 2000);
     }
   }
   captionDesk.start();
