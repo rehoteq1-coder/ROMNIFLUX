@@ -91,7 +91,13 @@ export class CaptionDesk {
     r.onstop = () => {
       const blob = new Blob(chunks, { type: 'audio/webm' });
       if (!this._wantStop) this._sendChunk(blob);
-      if (this.on && !this._wantStop) this._restartT = setTimeout(() => this._recCycle(), 200);
+      if (this.on && !this._wantStop) {
+        /* Back off when the network is failing, so a thin hotspot that is
+           also carrying the live stream is not hammered every five seconds.
+           The gap grows 5s, 10s, 15s... up to 30s and clears on success. */
+        const gap = Math.min(30000, (this._netFails || 0) * 5000);
+        this._restartT = setTimeout(() => this._recCycle(), 200 + gap);
+      }
     };
     try { r.start(); } catch (e) { this._status('Recorder failed to start'); this.stop(); return; }
     this._rec = r;
@@ -158,9 +164,17 @@ export class CaptionDesk {
               generationConfig: { temperature: 0.1, maxOutputTokens: 300 }
             })
           });
-        } catch (e) { clearTimeout(to); lastErr = 'network'; this._status('Cannot reach Gemini (network)'); this.log('captions: could not reach Gemini (' + ((e && e.message) || e) + ')'); return; }
+        } catch (e) {
+          clearTimeout(to); lastErr = 'network';
+          this._netFails = (this._netFails || 0) + 1;
+          this._status('Network hiccup, retrying (attempt ' + this._netFails + ')...');
+          this.log('captions: could not reach Gemini (' + ((e && e.message) || e) + '), next try in ' + Math.min(30, this._netFails * 5) + 's');
+          if (this._netFails === 3) this.log('captions: the network keeps dropping. Captions, AI auto-frame and the live stream all share the same hotspot upload; on a thin link, pause AI auto-frame or run captions on its own.');
+          return;
+        }
         clearTimeout(to);
         if (res.ok) {
+          this._netFails = 0;
           this._fails[model] = 0;
           this._triedModels = [];
           if (model !== this.model) { this.model = model; this._persistModel(model); }

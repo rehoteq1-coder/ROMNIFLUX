@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 12:22 PM WAT · v71 · browser captions say what they can hear; new controls survive a half-updated cache';
+const BUILD = 'Dec 22 2026 1:30 PM WAT · v72 · Gemini captions ride out a weak network with growing pauses instead of hammering it';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
