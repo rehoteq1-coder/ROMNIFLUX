@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 4:35 PM WAT · v79 · cameras fill the screen by default: each picture source gets a frame dropdown, fill the screen (crop the edges), fit inside (black bars) or stretch, so a vertical phone no longer shrinks the picture';
+const BUILD = 'Dec 22 2026 6:00 PM WAT · v80 · install as an app: a Studio page button installs ROMNIFLUX as its own window on the laptop or a home-screen app on the phone, with no browser bars, working offline from the saved shell';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -49,6 +49,19 @@ async function boot() {
   studio.comp.onchange = st => {
     renderSources();
     refreshHymnPanel(); refreshBiblePanel(); refreshMessagePanel();
+  };
+  let _deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _deferredInstall = e; });
+  window.addEventListener('appinstalled', () => { const b = $('install-app'); if (b) { b.textContent = 'ROMNIFLUX is installed'; b.disabled = true; } });
+  $('install-app').onclick = async () => {
+    if (!_deferredInstall) { log('Not installable this way here: use the browser menu (three dots) and choose Install app or Add to Home screen'); return; }
+    _deferredInstall.prompt();
+    try {
+      const c = await _deferredInstall.userChoice;
+      if (c && c.outcome === 'accepted') log('ROMNIFLUX installed - it now opens from your start menu or home screen as its own app');
+      else log('Install dismissed - the button stays on the Studio page for any time');
+    } catch (err) { log('Install did not complete - try the button again'); }
+    _deferredInstall = null;
   };
   $('display-start').onclick = async () => {
     const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=6`;
