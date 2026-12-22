@@ -34,6 +34,7 @@ export class Compositor {
     this.greet = null;            // news dress: greetings strip {on, text}
     this.site = null;             // news dress: website bar {on, text}
     this.plate = false;           // lower third drawn as a news plate (badge + banner)
+    this.split = null;            // split view {dir:'v'|'h', side:'left'|'right'|'above'|'below'}
   }
 
   start() {
@@ -116,7 +117,48 @@ export class Compositor {
   setOverlay(id) {
     if (id != null && !this.sources.has(id)) return;
     this.overlay = id == null ? null : id;
+    if (id == null) this.split = null;
     this._emit(); this.render();
+  }
+
+  /* Split view (v78): the live picture keeps half the screen and the board
+     on air (Bible quote, message, hymn) takes the other half, then full
+     picture returns when the board leaves the air. dir v = side by side,
+     h = stacked; side = where the reading sits. */
+  setSplit(s) {
+    this.split = s ? { dir: s.dir === 'h' ? 'h' : 'v', side: ['left', 'right', 'above', 'below'].includes(s.side) ? s.side : 'right' } : null;
+    this.render();
+  }
+  _drawSplit(ctx, ov) {
+    const W = this.canvas.width, H = this.canvas.height;
+    const dir = this.split.dir, side = this.split.side, gap = 4;
+    let cam, board;
+    if (dir === 'v') {
+      const w = Math.round((W - gap) / 2);
+      if (side === 'left') { cam = { x: w + gap, y: 0, w: W - w - gap, h: H }; board = { x: 0, y: 0, w, h: H }; }
+      else { cam = { x: 0, y: 0, w, h: H }; board = { x: w + gap, y: 0, w: W - w - gap, h: H }; }
+    } else {
+      const h = Math.round((H - gap) / 2);
+      if (side === 'above') { cam = { x: 0, y: h + gap, w: W, h: H - h - gap }; board = { x: 0, y: 0, w: W, h }; }
+      else { cam = { x: 0, y: 0, w: W, h }; board = { x: 0, y: h + gap, w: W, h: H - h - gap }; }
+    }
+    const pg = this.program != null ? this.sources.get(this.program) : null;
+    ctx.save(); ctx.beginPath(); ctx.rect(cam.x, cam.y, cam.w, cam.h); ctx.clip();
+    if (pg && pg.el) this._drawSource(ctx, pg, 1, null, cam.w, cam.h); else this._drawBars(ctx, cam.w, cam.h);
+    ctx.restore();
+    const season = (this._seasonKey && this._seasonKey() !== 'ordinary');
+    ctx.fillStyle = season ? '#170a2e' : '#0e1226';
+    ctx.fillRect(board.x, board.y, board.w, board.h);
+    const el = ov.el;
+    const sw = el.videoWidth || el.width, sh = el.videoHeight || el.height;
+    if (sw && sh) {
+      const s = Math.min(board.w / sw, board.h / sh) * 0.94;
+      const w = sw * s, h = sh * s;
+      ctx.drawImage(el, board.x + (board.w - w) / 2, board.y + (board.h - h) / 2, w, h);
+    }
+    ctx.fillStyle = '#f5c542';
+    if (dir === 'v') ctx.fillRect(Math.min(cam.x + cam.w, board.x + board.w), 0, gap, H);
+    else ctx.fillRect(0, Math.min(cam.y + cam.h, board.y + board.h), W, gap);
   }
 
   setTransitionMode(mode, durationMs) {
@@ -441,7 +483,8 @@ export class Compositor {
     this._decoRects = [];
     this._renderFrame();
     const ov = this.overlay != null ? this.sources.get(this.overlay) : null;
-    if (ov && ov.el) this._drawSource(this.ctx, ov, 1, null);
+    if (this.split && ov && ov.el) this._drawSplit(this.ctx, ov);
+    else if (ov && ov.el) this._drawSource(this.ctx, ov, 1, null);
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
     if (this.topbar && this.topbar.on) this._drawTopBar(this.ctx);

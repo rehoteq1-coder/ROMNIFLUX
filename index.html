@@ -139,7 +139,22 @@
     <div class="panel-h">Sources</div>
     <select id="board-over-mode" title="One camera mode: what happens when a board goes on air while a camera is on program" style="margin-bottom:8px;">
       <option value="float">One camera: boards float over picture</option>
+      <option value="split">Split view: picture and board share the screen</option>
       <option value="cut">Boards replace the picture</option>
+    </select>
+    <select id="split-layout" title="Split view layout: which side the reading takes when a board shares the screen" style="margin-bottom:8px;">
+      <option value="v-right">Split: reading on the right of the picture</option>
+      <option value="v-left">Split: reading on the left of the picture</option>
+      <option value="h-below">Split: reading below the picture</option>
+      <option value="h-above">Split: reading above the picture</option>
+    </select>
+    <select id="split-return" title="Split view auto-return: how long the reading stays before the full picture returns" style="margin-bottom:8px;">
+      <option value="0">Split: stays until I take it off</option>
+      <option value="10">Split: full picture returns after 10 seconds</option>
+      <option value="20">Split: full picture returns after 20 seconds</option>
+      <option value="30">Split: full picture returns after 30 seconds</option>
+      <option value="60">Split: full picture returns after 60 seconds</option>
+      <option value="120">Split: full picture returns after 120 seconds</option>
     </select>
     <div id="source-list"></div>
     <div id="src-tabs"></div>
@@ -671,7 +686,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=66"></script>
+<script type="module" src="src/main.js?v=67"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

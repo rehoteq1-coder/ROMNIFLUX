@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=13';
+import { Compositor } from './engine/compositor.js?v=14';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 3:26 PM WAT · v77 · the Test caption button now calls Gemini once and reports key, network and model health, and a Gemini reply that carries no caption is logged instead of swallowed';
+const BUILD = 'Dec 22 2026 3:40 PM WAT · v78 · split view: a board can share the screen with the live picture, side by side or stacked, and the full picture returns on its own';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -248,18 +248,49 @@ function renderMultiview(st) {
 const BOARD_TYPES = ['hymn', 'bible', 'message', 'countdown', 'lowerthird', 'stinger'];
 const OVER_MODE_KEY = 'romniflux.overmode';
 function boardOverMode() { try { return lsGet(OVER_MODE_KEY) || 'float'; } catch (e) { return 'float'; } }
+/* Split view (v78): the reading shares the screen with the live picture,
+   side by side or stacked, then the full picture returns on its own. */
+const SPLIT_KEY = 'romniflux.split';
+const SPLIT_RETURN_KEY = 'romniflux.splitreturn';
+function splitLayout() {
+  let v = 'v-right';
+  try { v = lsGet(SPLIT_KEY) || 'v-right'; } catch (e) {}
+  const p = String(v).split('-');
+  return { dir: p[0] === 'h' ? 'h' : 'v', side: ['left', 'right', 'above', 'below'].includes(p[1]) ? p[1] : 'right' };
+}
+function splitReturnSecs() { let v = 0; try { v = Number(lsGet(SPLIT_RETURN_KEY)); } catch (e) {} return isFinite(v) && v > 0 ? v : 0; }
+let splitTimer = null;
+function armSplitReturn() {
+  clearTimeout(splitTimer);
+  const secs = splitReturnSecs();
+  if (!secs) return;
+  splitTimer = setTimeout(() => {
+    if (studio.comp.overlay != null) { studio.comp.setOverlay(null); renderSources(); log('split view: reading done, full picture back'); }
+  }, secs * 1000);
+}
 function takeToProgram(id) {
   const src = studio.comp.sources.get(id);
   const pg = studio.comp.sources.get(studio.comp.program);
-  if (src && BOARD_TYPES.includes(src.type) && pg && (pg.type === 'camera' || pg.type === 'companion') && boardOverMode() === 'float' && studio.comp.overlay !== id) {
-    studio.comp.setOverlay(id); renderSources();
+  const camUp = pg && (pg.type === 'camera' || pg.type === 'companion');
+  if (src && BOARD_TYPES.includes(src.type) && camUp && boardOverMode() === 'split' && studio.comp.overlay !== id) {
+    studio.comp.setOverlay(id);
+    studio.comp.setSplit(splitLayout());
+    renderSources();
+    log('split view: ' + (src.label || 'board') + ' shares the screen with the picture' + (splitReturnSecs() ? ', full picture back in ' + splitReturnSecs() + 's' : ''));
+    armSplitReturn();
+    return;
+  }
+  if (src && BOARD_TYPES.includes(src.type) && camUp && boardOverMode() === 'float' && studio.comp.overlay !== id) {
+    studio.comp.setOverlay(id); studio.comp.setSplit(null); renderSources();
     log('one camera: ' + (src.label || 'board') + ' floated over the camera');
     return;
   }
-  studio.comp.setProgram(id);
+  studio.comp.setProgram(id); studio.comp.setSplit(null);
   log('program: ' + (studio.comp.sources.get(id)?.label || id));
 }
-$('board-over-mode').onchange = () => { try { lsSet(OVER_MODE_KEY, $('board-over-mode').value); } catch (e) {} log($('board-over-mode').value === 'float' ? 'one camera mode: boards float over the camera' : 'boards replace the picture'); };
+$('board-over-mode').onchange = () => { try { lsSet(OVER_MODE_KEY, $('board-over-mode').value); } catch (e) {} log($('board-over-mode').value === 'float' ? 'one camera mode: boards float over the camera' : ($('board-over-mode').value === 'split' ? 'one camera mode: split view, the picture and the board share the screen' : 'boards replace the picture')); };
+$('split-layout').onchange = () => { try { lsSet(SPLIT_KEY, $('split-layout').value); } catch (e) {} if (studio.comp.overlay != null && boardOverMode() === 'split') studio.comp.setSplit(splitLayout()); const o = $('split-layout').selectedOptions[0]; log('split layout: ' + String(o ? o.text : '').toLowerCase()); };
+$('split-return').onchange = () => { try { lsSet(SPLIT_RETURN_KEY, $('split-return').value); } catch (e) {} const s = splitReturnSecs(); log(s ? 'split auto-return: full picture comes back after ' + s + ' seconds' : 'split auto-return off: the reading stays until you take it off'); if (s && studio.comp.overlay != null && boardOverMode() === 'split') armSplitReturn(); };
 
 $('multiview').addEventListener('click', e => {
   const t = e.target.closest('.mv-tile'); if (!t) return;
@@ -839,6 +870,8 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   try { $('season-decor').value = decorLevel(); } catch (e) {}
   try { if (studio.comp.setDecor) studio.comp.setDecor({ level: decorLevel() }); } catch (e) {}
   try { $('board-over-mode').value = boardOverMode(); } catch (e) {}
+  try { $('split-layout').value = lsGet(SPLIT_KEY) || 'v-right'; } catch (e) {}
+  try { $('split-return').value = String(splitReturnSecs() || 0); } catch (e) {}
 }
 {
   const s = logoState();
