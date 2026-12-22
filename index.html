@@ -37,6 +37,7 @@
   .ptz-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; max-width:200px; }
   .ptz-pad button { padding:9px 0; font-size:14px; touch-action:none; }
   #pagebar { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }
+  .col .pg-hidden { display: none !important; }
   #pagebar button { flex:1 1 30%; min-width:60px; font-size:11px; padding:7px 4px; background:#0b1020; border:1px solid var(--rim); color:#cbd5e1; border-radius:8px; cursor:pointer; letter-spacing:0.5px; }
   #pagebar button.on { border-color:var(--cyan); color:var(--cyan); font-weight:600; background:#0e1a2b; }
   .panel-h:first-child { margin-top:0; }
@@ -632,7 +633,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=56"></script>
+<script type="module" src="src/main.js?v=57"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
