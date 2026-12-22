@@ -220,6 +220,11 @@ export class CaptionDesk {
   }
   /* ---- Browser engine ---- */
   _startBrowser() {
+    /* The built-in recogniser always listens to the laptop microphone; it
+       cannot take the program mix. Say so plainly instead of going quiet. */
+    if (this.listen === 'mix') {
+      this.log('captions: the browser engine can only hear the laptop microphone. To caption the program mix (the mixer line-in and phone feeds), switch the engine to Gemini and keep the source on the program mix. Listening to the microphone for now.');
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { this._status('No built-in speech recognition; use Gemini'); this.log('captions: this browser has no built-in speech recognition — use the Gemini engine'); this.stop(); return; }
     const codes = { yo: 'yo-NG', en: 'en-NG', ha: 'ha-NG', ig: 'ig-NG' };

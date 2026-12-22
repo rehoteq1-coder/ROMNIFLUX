@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 11:35 AM WAT · v70 · the projector joins the news dress; speaker monitor switch; captions can listen to the program mix that airs';
+const BUILD = 'Dec 22 2026 12:22 PM WAT · v71 · browser captions say what they can hear; new controls survive a half-updated cache';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -383,7 +383,7 @@ $('source-list').addEventListener('input', e => {
 });
 $('master-fader').oninput = e => { studio.audio.setMaster(Number(e.target.value) / 100); $('master-v').textContent = e.target.value; };
 const MONITOR_KEY = 'romniflux.monitor';
-$('monitor-mode').addEventListener('change', () => {
+if ($('monitor-mode')) $('monitor-mode').addEventListener('change', () => {
   const on = $('monitor-mode').value === 'on';
   studio.audio.setMonitor(on);
   try { lsSet(MONITOR_KEY, JSON.stringify({ on })); } catch (e) {}
@@ -907,7 +907,7 @@ $('cap-test').onclick = () => {
   if (captionDesk.on) log('engine/language change takes effect from the next Start');
 }));
 $('cap-key').addEventListener('change', saveCaptionCfg);
-$('cap-listen').addEventListener('change', () => {
+if ($('cap-listen')) $('cap-listen').addEventListener('change', () => {
   saveCaptionCfg();
   captionDesk.listen = $('cap-listen').value;
   if (captionDesk.on) { captionDesk.stop(); captionDesk.start(); }
