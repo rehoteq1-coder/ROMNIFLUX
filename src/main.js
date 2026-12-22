@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 10:45 AM WAT · v65 · page tabs stay put: On air no longer shows the other pages' sections after a refresh';
+const BUILD = 'Dec 22 2026 10:45 AM WAT · v65 · page tabs stay put: a refresh no longer mixes the other pages into On air';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
