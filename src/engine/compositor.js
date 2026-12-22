@@ -30,6 +30,10 @@ export class Compositor {
     this._snow = null;
     this._snowT = 0;
     this.captions = null;         // live AI captions {on, lines, interim}
+    this.topbar = null;           // news dress: top channel bar {on, name, sub}
+    this.greet = null;            // news dress: greetings strip {on, text}
+    this.site = null;             // news dress: website bar {on, text}
+    this.plate = false;           // lower third drawn as a news plate (badge + banner)
   }
 
   start() {
@@ -319,7 +323,7 @@ export class Compositor {
     if (t.mode === 'bug') {
       /* Persistent programme title bug: a small corner card that stays on air
          all service, the way broadcast channels keep their name on screen. */
-      const pad = 20, lift = (this.ticker && this.ticker.on) ? 72 : 0;
+      const pad = 20, lift = this._bottomLift(), tlift = this._topLift();
       let ts = 30, ss = 19;
       if (title) { ts = fit(title, 'bold', 30, cw * 0.5); }
       if (sub) { ss = fit(sub, '600', 19, cw * 0.5); }
@@ -330,10 +334,10 @@ export class Compositor {
       const w = Math.ceil(Math.max(tw, sw2)) + pad * 2 + 10;
       const h = pad + (title ? 30 : 0) + (sub ? 26 : 0) + pad - 8;
       let x, y;
-      if (t.bugPos === 'tr') { x = cw - w - pad; y = pad + (t.live ? 66 : 0); }
+      if (t.bugPos === 'tr') { x = cw - w - pad; y = pad + tlift + (t.live ? 66 : 0); }
       else if (t.bugPos === 'bl') { x = pad; y = ch - h - pad - lift; }
       else if (t.bugPos === 'br') { x = cw - w - pad; y = ch - h - pad - lift; }
-      else { x = pad; y = pad; }
+      else { x = pad; y = pad + tlift; }
       ctx.save();
       ctx.fillStyle = 'rgba(10,10,28,.78)';
       ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
@@ -357,8 +361,55 @@ export class Compositor {
       ctx.restore();
       return;
     }
+    if (this.plate && t.mode === 'lower' && title) {
+      /* News plate: the church logo (or gold initials) in a badge square, the
+         name on a blue banner beside it, and a small LIVE NOW chip on top —
+         the layered name plate news channels carry over the picture. */
+      const pad = 24, lift = this._bottomLift();
+      const badge = 92, gap = 14, bannerH = 84, y0 = ch - bannerH - pad - lift;
+      fit(title, 'bold', 44, cw * 0.56);
+      const tw = ctx.measureText(title).width;
+      const bx = pad, by = y0 + (bannerH - badge) / 2;
+      ctx.fillStyle = 'rgba(8,10,26,.92)';
+      ctx.beginPath(); ctx.roundRect(bx, by, badge, badge, 12); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = S ? S.edge : '#22d3ee'; ctx.stroke();
+      const limg = (this.logo && this.logo.img) ? this.logo.img : ((this.logo && this.logo.anim && this.logo.anim.frames && this.logo.anim.frames.length) ? this.logo.anim.frames[0] : null);
+      if (limg && limg.width) {
+        const ih = badge - 22, iw = Math.min(badge - 22, ih * (limg.width / limg.height));
+        ctx.drawImage(limg, bx + (badge - iw) / 2, by + (badge - ih) / 2, iw, ih);
+      } else {
+        const words = title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => (w[0] || '')).join('');
+        ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.font = 'bold 34px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(words || 'TV', bx + badge / 2, by + badge / 2);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+      const bxx = bx + badge + gap, skew = 26, bwd = Math.max(140, tw + 46);
+      const g2 = ctx.createLinearGradient(bxx, y0, bxx, y0 + bannerH);
+      g2.addColorStop(0, 'rgba(37,99,235,.96)'); g2.addColorStop(1, 'rgba(29,78,216,.96)');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.moveTo(bxx, y0); ctx.lineTo(bxx + bwd, y0); ctx.lineTo(bxx + bwd - skew, y0 + bannerH); ctx.lineTo(bxx, y0 + bannerH);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(bxx, y0, 5, bannerH);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+      ctx.fillText(title, bxx + 20, y0 + bannerH / 2 + 15);
+      ctx.shadowBlur = 0;
+      if (t.live) {
+        ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+        const chw = 100, chh = 30;
+        ctx.fillStyle = 'rgba(220,38,38,.96)';
+        ctx.beginPath(); ctx.roundRect(bxx, y0 - chh - 6, chw, chh, 8); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('LIVE NOW', bxx + chw / 2, y0 - chh / 2 - 6);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+      this._decoRects.push({ kind: 'card', x: pad, y: y0 - (t.live ? 36 : 0), w: bxx + bwd - pad, h: bannerH + (t.live ? 36 : 0) });
+      return;
+    }
     const top = t.mode === 'banner';
-    const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : ch - barH - ((this.ticker && this.ticker.on) ? 66 : 0);
+    const barH = 96 + (sub ? 34 : 0), y0 = top ? this._topLift() : ch - barH - this._bottomLift();
     const g = ctx.createLinearGradient(0, y0, 0, y0 + barH);
     g.addColorStop(0, top ? (S ? S.barA + '.88)' : 'rgba(30,27,75,.88)') : (S ? S.barB + '.86)' : 'rgba(76,29,149,.86)'));
     g.addColorStop(1, top ? (S ? S.barB + '.86)' : 'rgba(76,29,149,.86)') : (S ? S.barA + '.88)' : 'rgba(30,27,75,.88)'));
@@ -393,6 +444,9 @@ export class Compositor {
     if (ov && ov.el) this._drawSource(this.ctx, ov, 1, null);
     if (this.text) this._drawOverlay(this.ctx);
     if (this.ticker && this.ticker.on) this._drawTicker(this.ctx);
+    if (this.topbar && this.topbar.on) this._drawTopBar(this.ctx);
+    if (this.greet && this.greet.on) this._drawGreet(this.ctx);
+    if (this.site && this.site.on) this._drawSite(this.ctx);
     if (this.logo && this.logo.img) this._drawLogo(this.ctx);
     if (this.captions) this._drawCaptions(this.ctx);
     if (this.upnext) this._drawUpNext(this.ctx);
@@ -443,7 +497,7 @@ export class Compositor {
       b.small.forEach((t) => { w = Math.max(w, ctx.measureText(t).width); });
       return Math.min(maxW, Math.max(w, 60 * k) + pad * 2);
     };
-    const lift = (this.ticker && this.ticker.on) ? 64 * k : 0;
+    const lift = this._bottomLift() * k;
     let y = ch - lift - 26 * k;
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i], w = widthOf(b), y0 = y - b.h;
@@ -481,7 +535,7 @@ export class Compositor {
     ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
     const lw = ctx.measureText(label).width;
     const chipW = lw + 28, w = chipW + 14 + tw + 26, h = 64;
-    const y0 = ch - h - ((this.ticker && this.ticker.on) ? 78 : 28);
+    const y0 = ch - h - (28 + this._bottomLift());
     const x = -w + (28 + w) * ease;
     this._decoRects.push({ kind: 'chip', x, y: y0, w, h });
     ctx.save();
@@ -503,6 +557,25 @@ export class Compositor {
   }
 
   setTicker(t) { this.ticker = t && t.on ? { ...t } : null; this.render(); }
+  setTopBar(t) { this.topbar = t && t.on ? { ...t } : null; this.render(); }
+  setGreet(t) { this.greet = t && t.on ? { ...t } : null; this.render(); }
+  setSite(t) { this.site = t && t.on ? { ...t } : null; this.render(); }
+  setPlate(v) { this.plate = !!v; this.render(); }
+  /* News dress: the bottom bars stack from the screen bottom upward (website
+     bar, greetings strip, ticker on top of them) and the channel bar sits at
+     the top. Every lifted overlay asks the stack how far to rise instead of
+     guessing one fixed ticker height. */
+  _belowTicker() {
+    let l = 0;
+    if (this.site && this.site.on && String(this.site.text || '').trim()) l += 48;
+    if (this.greet && this.greet.on && String(this.greet.text || '').trim()) l += 78;
+    return l;
+  }
+  _bottomLift() { return this._belowTicker() + ((this.ticker && this.ticker.on && (this.ticker.text || '').split('\n').some((s) => s.trim())) ? 64 : 0); }
+  _topLift() {
+    if (!(this.topbar && this.topbar.on && String(this.topbar.name || '').trim())) return 0;
+    return String(this.topbar.sub || '').trim() ? 100 : 76;
+  }
 
   setLogo(l) { this.logo = l && (l.img || (l.anim && l.anim.frames && l.anim.frames.length)) ? { ...l } : null; this.render(); }
 
@@ -527,12 +600,12 @@ export class Compositor {
     let w2 = h2 * (img.width / img.height);
     if (w2 > h2 * 3) w2 = h2 * 3;
     const pad = Math.round(24 * sc);
-    const lift = (this.ticker && this.ticker.on ? Math.round(72 * sc) : 0);
+    const lift = Math.round(this._bottomLift() * sc);
     const pos = this.logo.pos || 'bottom-right';
     let x, y;
     if (pos === 'bottom-left') { x = pad; y = ch - h2 - pad - lift; }
-    else if (pos === 'top-left') { x = pad; y = pad; }
-    else if (pos === 'top-right') { x = cw - w2 - pad; y = pad + ((this.text && this.text.live) ? Math.round(60 * sc) : 0); }
+    else if (pos === 'top-left') { x = pad; y = pad + Math.round(this._topLift() * sc); }
+    else if (pos === 'top-right') { x = cw - w2 - pad; y = pad + Math.round(this._topLift() * sc) + ((this.text && this.text.live) ? Math.round(60 * sc) : 0); }
     else { x = cw - w2 - pad; y = ch - h2 - pad - lift; }
     ctx.save();
     ctx.globalAlpha = 0.95;
@@ -554,7 +627,7 @@ export class Compositor {
     const cw = this.canvas.width, ch = this.canvas.height;
     const items = (this.ticker.text || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (!items.length) return;
-    const h = 64, y0 = ch - h;
+    const h = 64, y0 = ch - h - this._belowTicker();
     const S = window.Season ? Season.cur() : null;
     const msg = items.join('      •      ');
     ctx.save();
@@ -584,6 +657,84 @@ export class Compositor {
     ctx.restore();
     ctx.restore();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+
+  /* Top channel bar: the channel name across the top of the picture, the way
+     streaming channels carry their name above the programme. */
+  _drawTopBar(ctx) {
+    const name = String(this.topbar.name || '').trim();
+    if (!name) return;
+    const cw = this.canvas.width;
+    const sub = String(this.topbar.sub || '').trim();
+    const h = sub ? 100 : 76;
+    const S = window.Season ? Season.cur() : null;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, S ? S.barA + '.92)' : 'rgba(15,18,40,.92)');
+    g.addColorStop(1, 'rgba(8,10,26,.95)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cw, h);
+    ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(0, h - 4, cw, 4);
+    let fs = 40;
+    const fam = 'Georgia, "Times New Roman", serif';
+    ctx.font = `700 ${fs}px ${fam}`;
+    while (fs > 22 && ctx.measureText(name).width > cw * 0.8) { fs -= 2; ctx.font = `700 ${fs}px ${fam}`; }
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 8;
+    ctx.fillText(name, cw / 2, sub ? 48 : 50);
+    ctx.shadowBlur = 0;
+    if (sub) {
+      fs = 22; ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
+      while (fs > 14 && ctx.measureText(sub).width > cw * 0.8) { fs -= 2; ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; }
+      ctx.fillStyle = S ? S.edge : '#22d3ee';
+      ctx.fillText(sub, cw / 2, 84);
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    this._decoRects.push({ kind: 'card', x: 0, y: 0, w: cw, h });
+  }
+
+  /* Greetings strip: a seasonal wish on a script line with snowflakes, above
+     the website bar and under the ticker. */
+  _drawGreet(ctx) {
+    const text = String(this.greet.text || '').trim();
+    if (!text) return;
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const siteH = (this.site && this.site.on && String(this.site.text || '').trim()) ? 48 : 0;
+    const h = 78, y0 = ch - siteH - h;
+    const S = window.Season ? Season.cur() : null;
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
+    g.addColorStop(0, 'rgba(30,58,138,.94)'); g.addColorStop(1, 'rgba(23,37,84,.96)');
+    ctx.fillStyle = g; ctx.fillRect(0, y0, cw, h);
+    ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(0, y0, cw, 3);
+    let fs = 46;
+    const fam = '"Great Vibes", "Dancing Script", "Segoe Script", cursive';
+    ctx.font = `${fs}px ${fam}`;
+    while (fs > 24 && ctx.measureText(text).width > cw * 0.7) { fs -= 2; ctx.font = `${fs}px ${fam}`; }
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, cw / 2, y0 + h / 2 + 2);
+    ctx.shadowBlur = 0;
+    ctx.font = '26px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = '#bfdbfe';
+    ctx.fillText('\u2744', cw * 0.10, y0 + h / 2 + 2); ctx.fillText('\u2744', cw * 0.90, y0 + h / 2 + 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    this._decoRects.push({ kind: 'card', x: 0, y: y0, w: cw, h });
+  }
+
+  /* Website bar: the church web address on a thin dark line at the very
+     bottom of the picture. */
+  _drawSite(ctx) {
+    const text = String(this.site.text || '').trim();
+    if (!text) return;
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const h = 48, y0 = ch - h;
+    const S = window.Season ? Season.cur() : null;
+    ctx.fillStyle = 'rgba(8,10,26,.94)'; ctx.fillRect(0, y0, cw, h);
+    ctx.fillStyle = S ? S.edge : '#22d3ee'; ctx.fillRect(0, y0, cw, 3);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '600 24px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, cw / 2, y0 + h / 2 + 1);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    this._decoRects.push({ kind: 'card', x: 0, y: y0, w: cw, h });
   }
 
   _renderFrame() {

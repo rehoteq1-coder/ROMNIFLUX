@@ -517,6 +517,34 @@
       <option value="170">Fast crawl</option>
     </select>
     <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Channel bars (news style)</div>
+    <select id="news-topbar" style="margin-top:6px;">
+      <option value="off" selected>Top channel bar: off</option>
+      <option value="show">Top channel bar: show</option>
+    </select>
+    <input id="news-topbar-name" placeholder="Channel name e.g. Rehoteq TV" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <input id="news-topbar-sub" placeholder="Sub-line e.g. Church Live Production" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="news-plate" style="margin-top:6px;">
+      <option value="flat" selected>Name plate: flat bar</option>
+      <option value="plate">Name plate: news plate (badge on the left)</option>
+    </select>
+    <select id="news-greet" style="margin-top:6px;">
+      <option value="off" selected>Greetings strip: off</option>
+      <option value="show">Greetings strip: show</option>
+    </select>
+    <input id="news-greet-text" placeholder="Greeting e.g. Season's Greetings" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="news-site" style="margin-top:6px;">
+      <option value="off" selected>Website bar: off</option>
+      <option value="show">Website bar: show</option>
+    </select>
+    <input id="news-site-text" placeholder="Website e.g. www.rehoteq.com" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="ticker-label" style="margin-top:6px;">
+      <option value="INFO" selected>News ticker label: INFO</option>
+      <option value="BREAKING NEWS">News ticker label: BREAKING NEWS</option>
+      <option value="LIVE NOW">News ticker label: LIVE NOW</option>
+      <option value="NOW STREAMING">News ticker label: NOW STREAMING</option>
+    </select>
+    <div class="muted" style="font-size:11px; margin-top:4px;">The bars stack on air: the channel name runs across the top; the website bar, greetings strip and ticker pile up from the bottom. Titles, logo and captions lift above them.</div>
     <div class="panel-h" id="cap-panel-h" style="margin-top:14px;" data-page="caps">Captions (AI live)</div>
     <div id="cap-panel">
       <select id="cap-lang" style="width:100%;">
@@ -633,7 +661,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=57"></script>
+<script type="module" src="src/main.js?v=58"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

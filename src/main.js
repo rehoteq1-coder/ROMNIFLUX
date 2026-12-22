@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 11:10 AM WAT · v68 · the stream key box no longer leaks onto the On air page; page hiding is override-proof';
+const BUILD = 'Dec 22 2026 11:25 AM WAT · v69 · news dress: top channel bar, news-plate lower third, greetings strip and website bar stack on air';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -617,7 +617,7 @@ function displayState() {
     board: meta && meta.board ? meta.board.lastPaint : null,
     pgLabel: src && src.label ? String(src.label) : '',
     overlay: comp.text ? { title: comp.text.title || '', sub: comp.text.sub || '', mode: comp.text.mode || 'lower', live: !!comp.text.live } : null,
-    ticker: ticker.on ? { on: true, text: ticker.text, speed: ticker.speed } : null,
+    ticker: ticker.on ? { on: true, text: ticker.text, speed: ticker.speed, label: ticker.label } : null,
     logo: (ls.on && logoMeta.img) ? { pos: ls.pos, size: ls.size, data: ls.data || null } : null,
     ts: Date.now()
   };
@@ -626,7 +626,7 @@ function displayState() {
 /* Info ticker: live scrolling announcements on the program output */
 const TICKER_KEY = 'romniflux.ticker';
 function tickerState() {
-  let s = { text: '', speed: 110, on: false };
+  let s = { text: '', speed: 110, on: false, label: 'INFO' };
   try { s = { ...s, ...(JSON.parse(lsGet(TICKER_KEY) || 'null') || {}) }; } catch (e) {}
   return s;
 }
@@ -635,6 +635,7 @@ function applyTicker(show) {
   if (show !== undefined) s.on = show;
   s.text = $('ticker-text').value;
   s.speed = Number($('ticker-speed').value);
+  s.label = $('ticker-label') && $('ticker-label').value ? $('ticker-label').value : (s.label || 'INFO');
   try { lsSet(TICKER_KEY, JSON.stringify(s)); } catch (e) {}
   studio.comp.setTicker(s.on ? s : null);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
@@ -643,6 +644,47 @@ function applyTicker(show) {
 $('ticker-text').addEventListener('input', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-speed').addEventListener('change', () => { if (tickerState().on) applyTicker(true); });
 $('ticker-toggle').onclick = () => applyTicker(!tickerState().on);
+
+/* Channel bars (news style): the stacked broadcast dress around the ticker —
+   top channel bar, name-plate style, greetings strip, website bar. */
+const NEWS_KEY = 'romniflux.news';
+function newsState() {
+  let s = { top: false, topName: '', topSub: '', plate: false, greet: false, greetText: 'Season\u2019s Greetings', site: false, siteText: '', label: 'INFO' };
+  try { s = { ...s, ...(JSON.parse(lsGet(NEWS_KEY) || 'null') || {}) }; } catch (e) {}
+  return s;
+}
+function applyNews() {
+  const s = newsState();
+  s.top = $('news-topbar').value === 'show'; s.topName = $('news-topbar-name').value; s.topSub = $('news-topbar-sub').value;
+  s.plate = $('news-plate').value === 'plate';
+  s.greet = $('news-greet').value === 'show'; s.greetText = $('news-greet-text').value;
+  s.site = $('news-site').value === 'show'; s.siteText = $('news-site-text').value;
+  s.label = $('ticker-label').value;
+  try { lsSet(NEWS_KEY, JSON.stringify(s)); } catch (e) {}
+  const c = studio.comp;
+  c.setTopBar(s.top ? { on: true, name: s.topName, sub: s.topSub } : null);
+  c.setGreet(s.greet ? { on: true, text: s.greetText } : null);
+  c.setSite(s.site ? { on: true, text: s.siteText } : null);
+  c.setPlate(s.plate);
+  applyTicker();
+}
+function newsLoad() {
+  const s = newsState();
+  $('news-topbar').value = s.top ? 'show' : 'off';
+  $('news-topbar-name').value = s.topName || '';
+  $('news-topbar-sub').value = s.topSub || '';
+  $('news-plate').value = s.plate ? 'plate' : 'flat';
+  $('news-greet').value = s.greet ? 'show' : 'off';
+  $('news-greet-text').value = s.greetText || '';
+  $('news-site').value = s.site ? 'show' : 'off';
+  $('news-site-text').value = s.siteText || '';
+  $('ticker-label').value = s.label || 'INFO';
+}
+['news-topbar', 'news-topbar-name', 'news-topbar-sub', 'news-plate', 'news-greet', 'news-greet-text', 'news-site', 'news-site-text', 'ticker-label'].forEach((id) => {
+  const el = $(id);
+  el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', applyNews);
+});
+function newsBoot() { newsLoad(); applyNews(); }
 
 /* Season look: the whole app and everything on air dresses for the season
    (Yuletide, New Year, Easter). Auto follows the calendar; the header picker
@@ -772,6 +814,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('ticker-speed').value = String(s.speed || 110);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
+  try { newsBoot(); } catch (e) { try { log('channel bars: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
   try { $('season-decor').value = decorLevel(); } catch (e) {}
   try { if (studio.comp.setDecor) studio.comp.setDecor({ level: decorLevel() }); } catch (e) {}
   try { $('board-over-mode').value = boardOverMode(); } catch (e) {}
