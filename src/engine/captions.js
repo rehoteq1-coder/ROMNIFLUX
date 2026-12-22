@@ -10,7 +10,7 @@
    Every event lands in the panel's status line, so a silent engine is never
    a mystery. The desk only produces text; the compositor paints the caption
    bars, so nothing in the broadcast or recording path changes. */
-const CAPT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
+const CAPT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
 const CAPT_LANGS = { yo: 'Yoruba', en: 'English', ha: 'Hausa', ig: 'Igbo' };
 export class CaptionDesk {
   constructor(opts = {}) {
