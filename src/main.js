@@ -25,7 +25,8 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 2:15 PM WAT · v75 · captions never kill the shared mix track so the recorder always starts, and the free key pace is respected: 8s caption rounds, auto-frame steps aside, patient busy waits';
+const BUILD = 'Dec 22 2026 3:06 PM WAT · v76 · the Studio page now shows its version line, and captions hop to 3.1 Flash Lite as a fourth pool when one model is busy';
+try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
