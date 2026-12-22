@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 11:25 AM WAT · v69 · news dress: top channel bar, news-plate lower third, greetings strip and website bar stack on air';
+const BUILD = 'Dec 22 2026 11:35 AM WAT · v70 · the projector joins the news dress; speaker monitor switch; captions can listen to the program mix that airs';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -81,6 +81,10 @@ async function boot() {
   studio.companions.onAudio = code => {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
+    if (src && studio.audio.channels && studio.audio.channels.size >= 2 && !window.__ROMNIFLUX_ECHO_HINT) {
+      window.__ROMNIFLUX_ECHO_HINT = true;
+      log(studio.audio.channels.size + ' live audio feeds at once - if you hear echo, mute the feeds you do not need with the M button');
+    }
   };
   /* Link health: turn the squeeze story into numbers the operator can act on. */
   const linkHealth = new Map();
@@ -378,6 +382,13 @@ $('source-list').addEventListener('input', e => {
   studio.audio.setGain(Number(row.dataset.id), Number(e.target.value) / 100);
 });
 $('master-fader').oninput = e => { studio.audio.setMaster(Number(e.target.value) / 100); $('master-v').textContent = e.target.value; };
+const MONITOR_KEY = 'romniflux.monitor';
+$('monitor-mode').addEventListener('change', () => {
+  const on = $('monitor-mode').value === 'on';
+  studio.audio.setMonitor(on);
+  try { lsSet(MONITOR_KEY, JSON.stringify({ on })); } catch (e) {}
+  log(on ? 'speaker monitor on - use headphones while a microphone is live' : 'speaker monitor off - the laptop stays silent, the stream keeps its audio');
+});
 
 /* Companion slots: one code (and one QR) per phone camera, up to 4 */
 const SLOT_KEY = 'romniflux.slots';
@@ -619,6 +630,10 @@ function displayState() {
     overlay: comp.text ? { title: comp.text.title || '', sub: comp.text.sub || '', mode: comp.text.mode || 'lower', live: !!comp.text.live } : null,
     ticker: ticker.on ? { on: true, text: ticker.text, speed: ticker.speed, label: ticker.label } : null,
     logo: (ls.on && logoMeta.img) ? { pos: ls.pos, size: ls.size, data: ls.data || null } : null,
+    topbar: (newsState().top && newsState().topName) ? { name: newsState().topName, sub: newsState().topSub || '' } : null,
+    greet: (newsState().greet && newsState().greetText) ? { text: newsState().greetText } : null,
+    site: (newsState().site && newsState().siteText) ? { text: newsState().siteText } : null,
+    plate: !!newsState().plate,
     ts: Date.now()
   };
 }
@@ -815,6 +830,11 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
   try { newsBoot(); } catch (e) { try { log('channel bars: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
+  try {
+    const mon = JSON.parse(lsGet(MONITOR_KEY) || 'null');
+    if ($('monitor-mode')) $('monitor-mode').value = mon && mon.on ? 'on' : 'off';
+    if (mon && mon.on) studio.audio.setMonitor(true);
+  } catch (e) {}
   try { $('season-decor').value = decorLevel(); } catch (e) {}
   try { if (studio.comp.setDecor) studio.comp.setDecor({ level: decorLevel() }); } catch (e) {}
   try { $('board-over-mode').value = boardOverMode(); } catch (e) {}
@@ -843,16 +863,18 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
 const CAPT_KEY = 'romniflux.captions';
 const captionDesk = new CaptionDesk({
   log,
+  listen: 'mic',
+  getMixStream: () => { try { return studio.audio.mixTap(); } catch (e) { return null; } },
   onStatus: (t) => { try { $('cap-status').textContent = t; } catch (e) {} },
   onChange: () => { try { studio.comp.setCaptions(captionDesk.on ? captionDesk.view() : null); } catch (e) {} }
 });
 function captionCfg() {
-  let s = { engine: 'gemini', lang: 'yo', key: '', model: 'gemini-3.5-flash-lite' };
+  let s = { engine: 'gemini', lang: 'yo', key: '', model: 'gemini-3.5-flash-lite', listen: 'mic' };
   try { s = { ...s, ...(JSON.parse(lsGet(CAPT_KEY) || 'null') || {}) }; } catch (e) {}
   return s;
 }
 function saveCaptionCfg() {
-  try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value, model: $('cap-model').value })); } catch (e) {}
+  try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value, model: $('cap-model').value, listen: $('cap-listen').value })); } catch (e) {}
 }
 $('cap-toggle').onclick = () => {
   if (captionDesk.on) {
@@ -867,6 +889,7 @@ $('cap-toggle').onclick = () => {
   captionDesk.lang = s.lang;
   captionDesk.key = (s.key || '').trim();
   captionDesk.model = s.model || 'gemini-3.5-flash-lite';
+  captionDesk.listen = s.listen || 'mic';
   if (s.engine === 'gemini' && !captionDesk.key) { log('paste your free Gemini API key in the Captions panel first (aistudio.google.com)'); return; }
   captionDesk.start();
   $('cap-toggle').textContent = 'Stop captions';
@@ -884,6 +907,12 @@ $('cap-test').onclick = () => {
   if (captionDesk.on) log('engine/language change takes effect from the next Start');
 }));
 $('cap-key').addEventListener('change', saveCaptionCfg);
+$('cap-listen').addEventListener('change', () => {
+  saveCaptionCfg();
+  captionDesk.listen = $('cap-listen').value;
+  if (captionDesk.on) { captionDesk.stop(); captionDesk.start(); }
+  log('captions listen to ' + ($('cap-listen').value === 'mix' ? 'the program mix (what airs)' : 'the laptop microphone'));
+});
 
 /* Camera desk (v62): drives any VISCA-over-IP PTZ camera (Canon CR-N,
    PTZOptics, AVer, Lumens...) through the tiny bridge beside the relay. */

@@ -82,7 +82,7 @@ function status(s, cls) { const el = $('status'); el.textContent = s; el.classNa
 
 function constraints() {
   const h = Number($('quality').value);
-  return { video: { facingMode: facing, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: true };
+  return { video: { facingMode: facing, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 }
 
 ['click','touchstart'].forEach(ev => document.addEventListener(ev, () => {

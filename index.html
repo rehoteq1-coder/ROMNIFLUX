@@ -455,6 +455,10 @@
     <label class="muted" style="font-size:12px; display:block;">Master <span id="master-v">90</span>%</label>
     <input type="range" id="master-fader" min="0" max="100" value="90" style="width:100%"/>
     <div class="meter" data-meter="master"><b data-peak="master"></b><i></i></div>
+    <select id="monitor-mode" style="margin-top:8px;">
+      <option value="off" selected>Speaker monitor: off (recommended while a mic is live)</option>
+      <option value="on">Speaker monitor: on (headphones)</option>
+    </select>
     <div class="muted" style="font-size:12px;">Each source row has its own sound bar, fader and M (mute) button.</div>
     <div class="panel-h" data-page="stream">Graphs</div>
     <canvas id="stats-graph" width="268" height="100" style="width:100%; border-radius:6px; background:#0d1020;"></canvas>
@@ -566,6 +570,10 @@
         <input type="password" id="cap-key" placeholder="Gemini API key (free at aistudio.google.com)" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"/>
         <div class="muted" style="font-size:11px; margin-top:3px;">The key stays on this laptop only. Get one free at aistudio.google.com</div>
       </div>
+      <select id="cap-listen" style="margin-top:8px;">
+        <option value="mic" selected>Captions listen to: laptop microphone</option>
+        <option value="mix">Captions listen to: the program mix (what airs)</option>
+      </select>
       <button id="cap-toggle" style="margin-top:8px;">Start captions</button>
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
@@ -661,7 +669,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=58"></script>
+<script type="module" src="src/main.js?v=59"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

@@ -34,6 +34,8 @@ export class CaptionDesk {
     this._trans = new Map();
     this._triedModels = [];
     this._fails = {};   // consecutive busy (429/503) failures per model
+    this.listen = opts.listen || 'mic';            // 'mic' (laptop microphone) or 'mix' (the program mix on air)
+    this.getMix = opts.getMixStream || null;       // studio hands over the silent program tap
   }
   view() { return { on: this.on, lines: this.lines.slice(-2), interim: this.interim }; }
   _emit() { this.onChange(this.view()); }
@@ -60,9 +62,22 @@ export class CaptionDesk {
   /* ---- Gemini engine ---- */
   async _startGemini() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { this._status('No microphone access in this browser'); this.log('captions: this browser cannot open a microphone'); this.stop(); return; }
-    try {
-      this._stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } });
-    } catch (e) { this._status('Microphone refused or missing'); this.log('captions: could not open the microphone (' + ((e && e.name) || '') + ')'); this.stop(); return; }
+    /* Source: the laptop microphone, or the program mix the desk mixes for
+       air (the mixer line-in and live phone mics). The mix tap is what the
+       broadcast hears, so captions finally read the same sound the stream
+       carries — and it never reaches the speakers, so no echo. */
+    let stream = null;
+    if (this.listen === 'mix' && this.getMix) {
+      try { stream = this.getMix(); } catch (e) { stream = null; }
+      if (stream && stream.getAudioTracks().length) this.log('captions listening to the program mix');
+      else stream = null;
+    }
+    if (!stream) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (e) { this._status('Microphone refused or missing'); this.log('captions: could not open the microphone (' + ((e && e.name) || '') + ')'); this.stop(); return; }
+    }
+    this._stream = stream;
     this._status('Listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini)...');
     this.log('captions listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini engine, model ' + this.model + ')');
     this._recCycle();

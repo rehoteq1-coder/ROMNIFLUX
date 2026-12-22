@@ -14,6 +14,9 @@
            cursor:pointer; opacity:.85; }
   #fsbtn:hover { opacity:1; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Dancing+Script:wght@700&family=Great+Vibes&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"/>
 </head>
 <body>
 <canvas id="out" width="1280" height="720"></canvas>
@@ -34,6 +37,27 @@ const W = 1280, H = 720;
 let frameLast = 0, state = null, stateTs = 0, badgeLive = false, badgeText = '';
 let logoCache = { key: '', img: null };
 const F = (size, weight = 700) => `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+
+/* News dress: the bottom bars stack from the screen bottom upward (website
+   bar, greetings strip, ticker on top of them) and the channel bar sits at
+   the top, exactly as the studio draws them. */
+function bottomLift() {
+  let l = 0;
+  if (state && state.ticker && (state.ticker.text || '').split('\n').some(x => x.trim())) l += 64;
+  if (state && state.greet && (state.greet.text || '').trim()) l += 78;
+  if (state && state.site && (state.site.text || '').trim()) l += 48;
+  return l;
+}
+function belowTicker() {
+  let l = 0;
+  if (state && state.site && (state.site.text || '').trim()) l += 48;
+  if (state && state.greet && (state.greet.text || '').trim()) l += 78;
+  return l;
+}
+function topLift() {
+  if (!(state && state.topbar && (state.topbar.name || '').trim())) return 0;
+  return (state.topbar.sub || '').trim() ? 100 : 76;
+}
 
 function setBadge(live, text) {
   if (badgeLive === live && badgeText === text) return;
@@ -177,8 +201,53 @@ function paintOverlay(t) {
     }
     g.textAlign = 'left'; return;
   }
+  if (t.mode === 'lower' && state.plate && title) {
+    /* News plate: the church logo (or gold initials) in a badge square, the
+       name on a blue banner beside it, a small LIVE NOW chip on top. */
+    const pad = 24, lift = bottomLift();
+    const badge = 92, gap = 14, bannerH = 84, y0 = H - bannerH - pad - lift;
+    fit(title, 'bold', 44, W * 0.56);
+    const tw = g.measureText(title).width;
+    const bx = pad, by = y0 + (bannerH - badge) / 2;
+    g.fillStyle = 'rgba(8,10,26,.92)';
+    g.beginPath(); g.roundRect(bx, by, badge, badge, 12); g.fill();
+    g.lineWidth = 3; g.strokeStyle = window.Season ? Season.edge : '#22d3ee'; g.stroke();
+    const limg = logoCache.img && logoCache.img.complete && logoCache.img.width ? logoCache.img : null;
+    if (limg) {
+      const ih = badge - 22, iw = Math.min(badge - 22, ih * (limg.width / limg.height));
+      g.drawImage(limg, bx + (badge - iw) / 2, by + (badge - ih) / 2, iw, ih);
+    } else {
+      const words = title.split(/\s+/).filter(Boolean).slice(0, 2).map(w => (w[0] || '')).join('');
+      g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.font = F(34, 'bold');
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(words || 'TV', bx + badge / 2, by + badge / 2);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    }
+    const bxx = bx + badge + gap, skew = 26, bwd = Math.max(140, tw + 46);
+    const gr2 = g.createLinearGradient(bxx, y0, bxx, y0 + bannerH);
+    gr2.addColorStop(0, 'rgba(37,99,235,.96)'); gr2.addColorStop(1, 'rgba(29,78,216,.96)');
+    g.fillStyle = gr2;
+    g.beginPath();
+    g.moveTo(bxx, y0); g.lineTo(bxx + bwd, y0); g.lineTo(bxx + bwd - skew, y0 + bannerH); g.lineTo(bxx, y0 + bannerH);
+    g.closePath(); g.fill();
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(bxx, y0, 5, bannerH);
+    g.fillStyle = '#ffffff';
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+    g.fillText(title, bxx + 20, y0 + bannerH / 2 + 15);
+    g.shadowBlur = 0;
+    if (t.live) {
+      g.font = F(18, 'bold');
+      const chw = 100, chh = 30;
+      g.fillStyle = 'rgba(220,38,38,.96)';
+      g.beginPath(); g.roundRect(bxx, y0 - chh - 6, chw, chh, 8); g.fill();
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('LIVE NOW', bxx + chw / 2, y0 - chh / 2 - 6);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    }
+    return;
+  }
   const top = t.mode === 'banner';
-  const barH = 96 + (sub ? 34 : 0), y0 = top ? 0 : H - barH - (state.ticker ? 66 : 0);
+  const barH = 96 + (sub ? 34 : 0), y0 = top ? topLift() : H - barH - bottomLift();
   const gr = g.createLinearGradient(0, y0, 0, y0 + barH);
   const _sa = window.Season ? Season.cur().barA : 'rgba(30,27,75,', _sb = window.Season ? Season.cur().barB : 'rgba(76,29,149,';
   gr.addColorStop(0, top ? _sa + '.88)' : _sb + '.86)');
@@ -201,14 +270,14 @@ function paintOverlay(t) {
 function paintTicker(tk) {
   const items = (tk.text || '').split('\n').map(x => x.trim()).filter(Boolean);
   if (!items.length) return;
-  const h = 64, y0 = H - h;
+  const h = 64, y0 = H - h - belowTicker();
   const msg = items.join('      \u2022      ');
   g.save();
   const _t = window.Season ? Season.cur() : null;
   g.fillStyle = _t ? _t.tickerBg : 'rgba(10,10,28,.88)'; g.fillRect(0, y0, W, h);
   g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
   g.font = F(26, 'bold');
-  const label = 'INFO';
+  const label = tk.label || 'INFO';
   const lw = Math.max(96, g.measureText(label).width + 36);
   g.fillStyle = _t ? _t.tickerChip : 'rgba(76,29,149,.95)'; g.fillRect(0, y0 + 3, lw, h - 3);
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -222,6 +291,71 @@ function paintTicker(tk) {
   let x = W - off;
   while (x < W) { g.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
   g.restore();
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintTopBar(t) {
+  const name = (t.name || '').trim();
+  if (!name) return;
+  const sub = (t.sub || '').trim();
+  const h = sub ? 100 : 76;
+  const S = window.Season ? Season.cur() : null;
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, S ? S.barA + '.92)' : 'rgba(15,18,40,.92)');
+  gr.addColorStop(1, 'rgba(8,10,26,.95)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, h - 4, W, 4);
+  let fs = 40;
+  const fam = 'Georgia, "Times New Roman", serif';
+  g.font = `700 ${fs}px ${fam}`;
+  while (fs > 22 && g.measureText(name).width > W * 0.8) { fs -= 2; g.font = `700 ${fs}px ${fam}`; }
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 8;
+  g.fillText(name, W / 2, sub ? 48 : 50);
+  g.shadowBlur = 0;
+  if (sub) {
+    fs = 22; g.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
+    while (fs > 14 && g.measureText(sub).width > W * 0.8) { fs -= 2; g.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; }
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee';
+    g.fillText(sub, W / 2, 84);
+  }
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintGreet(t) {
+  const text = (t.text || '').trim();
+  if (!text) return;
+  const siteH = (state.site && (state.site.text || '').trim()) ? 48 : 0;
+  const h = 78, y0 = H - siteH - h;
+  const S = window.Season ? Season.cur() : null;
+  const gr = g.createLinearGradient(0, y0, 0, y0 + h);
+  gr.addColorStop(0, 'rgba(30,58,138,.94)'); gr.addColorStop(1, 'rgba(23,37,84,.96)');
+  g.fillStyle = gr; g.fillRect(0, y0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
+  let fs = 46;
+  const fam = '"Great Vibes", "Dancing Script", "Segoe Script", cursive';
+  g.font = `${fs}px ${fam}`;
+  while (fs > 24 && g.measureText(text).width > W * 0.7) { fs -= 2; g.font = `${fs}px ${fam}`; }
+  g.fillStyle = '#ffffff';
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, y0 + h / 2 + 2);
+  g.shadowBlur = 0;
+  g.font = F(26);
+  g.fillStyle = '#bfdbfe';
+  g.fillText('\u2744', W * 0.10, y0 + h / 2 + 2); g.fillText('\u2744', W * 0.90, y0 + h / 2 + 2);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintSite(t) {
+  const text = (t.text || '').trim();
+  if (!text) return;
+  const h = 48, y0 = H - h;
+  g.fillStyle = 'rgba(8,10,26,.94)'; g.fillRect(0, y0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
+  g.fillStyle = '#e2e8f0'; g.font = F(24, 600);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, y0 + h / 2 + 1);
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
 }
 
@@ -240,11 +374,11 @@ function paintLogo(logo) {
   let w2 = h2 * (img.width / img.height);
   if (w2 > h2 * 3) w2 = h2 * 3;
   const pad = Math.round(24 * sc);
-  const lift = state.ticker ? Math.round(72 * sc) : 0;
+  const lift = Math.round(bottomLift() * sc);
   let x, y;
   if (logo.pos === 'bottom-left') { x = pad; y = H - h2 - pad - lift; }
-  else if (logo.pos === 'top-left') { x = pad; y = pad; }
-  else if (logo.pos === 'top-right') { x = W - w2 - pad; y = pad + (state.overlay && state.overlay.live ? Math.round(60 * sc) : 0); }
+  else if (logo.pos === 'top-left') { x = pad; y = pad + Math.round(topLift() * sc); }
+  else if (logo.pos === 'top-right') { x = W - w2 - pad; y = pad + Math.round(topLift() * sc) + (state.overlay && state.overlay.live ? Math.round(60 * sc) : 0); }
   else { x = W - w2 - pad; y = H - h2 - pad - lift; }
   g.save(); g.globalAlpha = 0.95;
   g.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
@@ -259,6 +393,9 @@ function renderLoop() {
     if (state.board) paintBoard(state.board); else drawStandby();
     if (state.overlay) paintOverlay(state.overlay);
     if (state.ticker) paintTicker(state.ticker);
+    if (state.topbar) paintTopBar(state.topbar);
+    if (state.greet) paintGreet(state.greet);
+    if (state.site) paintSite(state.site);
     if (state.logo) paintLogo(state.logo);
     updateBadge();
   } else if (stateFresh && state.mode === 'none') {

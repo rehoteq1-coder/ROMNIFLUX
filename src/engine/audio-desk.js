@@ -19,7 +19,15 @@ export class AudioDesk {
     document.addEventListener('visibilitychange', revive);
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(this.ctx.destination);
+    /* Speaker monitor: the mixed program audio used to feed the laptop's own
+       speakers unconditionally. With a live microphone in the mix that is a
+       feedback loop — the room hears itself a beat late, and that echo is
+       exactly what ruined the phone feeds and the captions. The monitor now
+       stays OFF until the operator turns it on (headphones, ideally). The
+       broadcast, recording and captions taps are separate branches and keep
+       flowing either way. */
+    this.monitorOn = false;
+    this._monitorConnect();
     /* Master meter tap: the analyser sits on a dead-end (silent) branch so the
        audible path is untouched, but the desk can read the true program level. */
     this.masterAn = this.ctx.createAnalyser(); this.masterAn.fftSize = 512;
@@ -53,6 +61,25 @@ export class AudioDesk {
   setMuted(id, m) { const ch = this.channels.get(id); if (!ch) return; ch.muted = m; ch.gain.gain.value = m ? 0 : (ch.vol != null ? ch.vol : 1); }
   isMuted(id) { const ch = this.channels.get(id); return !!(ch && ch.muted); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
+
+  _monitorConnect() {
+    if (!this.ctx || !this.master) return;
+    try { this.master.disconnect(this.ctx.destination); } catch (e) {}
+    if (this.monitorOn) this.master.connect(this.ctx.destination);
+  }
+  setMonitor(on) {
+    this.monitorOn = !!on;
+    if (this.ctx) this._monitorConnect();
+  }
+
+  /* A silent tap of the mixed program audio, for listeners that must hear
+     exactly what airs (the captions desk). It never reaches the speakers,
+     so listening to it adds no echo. */
+  mixTap() {
+    if (!this.ctx) return null;
+    if (!this._tap) { this._tap = this.ctx.createMediaStreamDestination(); this.master.connect(this._tap); }
+    return this._tap.stream;
+  }
 
   /* RMS level 0..1 for meters; also keeps a decaying peak hold. Returns null
      when the channel has no audio. */
