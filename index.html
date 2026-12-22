@@ -34,6 +34,8 @@
   .panel-h.trayhead { cursor:pointer; user-select:none; }
   .panel-h.trayhead::after { content:'▾'; float:right; color:#94a3b8; font-size:11px; }
   .panel-h.trayhead.closed::after { content:'▸'; }
+  .ptz-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; max-width:200px; }
+  .ptz-pad button { padding:9px 0; font-size:14px; touch-action:none; }
   .panel-h:first-child { margin-top:0; }
   #src-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
   #src-tabs button { font-size:11px; padding:5px 9px; }
@@ -534,6 +536,55 @@
       <button id="cap-toggle" style="margin-top:8px;">Start captions</button>
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
+    </div>
+    <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;">Camera desk (PTZ)</div>
+    <div id="ptz-panel">
+      <select id="ptz-cam" style="width:100%;"></select>
+      <div id="ptz-add" style="display:none; margin-top:6px;">
+        <input type="text" id="ptz-name" placeholder="Camera name, e.g. Pulpit cam" style="width:100%; font-size:12px;"/>
+        <input type="text" id="ptz-host" placeholder="Camera IP, e.g. 192.168.1.50" style="width:100%; margin-top:6px; font-size:12px;"/>
+        <input type="text" id="ptz-port" placeholder="VISCA port (leave empty for 5678)" style="width:100%; margin-top:6px; font-size:12px;"/>
+        <div class="muted" style="font-size:11px; margin-top:3px;">Switch VISCA over IP on in the camera's own network menu first.</div>
+        <button id="ptz-save-cam" style="margin-top:6px;">Save camera</button>
+        <button id="ptz-cancel-cam" style="margin-left:6px;">Cancel</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button id="ptz-add-btn" style="flex:1;">Add camera</button>
+        <button id="ptz-del" style="flex:1;">Remove camera</button>
+      </div>
+      <select id="ptz-speed" style="margin-top:6px;">
+        <option value="2">Slow glide</option>
+        <option value="8" selected>Normal speed</option>
+        <option value="16">Fast swing</option>
+      </select>
+      <div class="ptz-pad">
+        <span></span><button data-ptz="up">&#9650;</button><span></span>
+        <button data-ptz="left">&#9664;</button><button data-ptz="stop">&#9632;</button><button data-ptz="right">&#9654;</button>
+        <span></span><button data-ptz="down">&#9660;</button><span></span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button data-ptzzoom="out" style="flex:1;">Zoom &minus;</button>
+        <button data-ptzzoom="stop" style="flex:1;">Stop</button>
+        <button data-ptzzoom="in" style="flex:1;">Zoom +</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center;">
+        <select id="ptz-preset" style="flex:1;">
+          <option value="1">Preset 1</option>
+          <option value="2">Preset 2</option>
+          <option value="3">Preset 3</option>
+          <option value="4">Preset 4</option>
+          <option value="5">Preset 5</option>
+          <option value="6">Preset 6</option>
+          <option value="7">Preset 7</option>
+          <option value="8">Preset 8</option>
+          <option value="9">Preset 9</option>
+        </select>
+        <button id="ptz-preset-save">Save</button>
+        <button id="ptz-preset-go">Show</button>
+      </div>
+      <button id="ptz-home" style="margin-top:6px;">Send camera home</button>
+      <input type="text" id="ptz-bridge" placeholder="Bridge address (default http://localhost:8091)" style="width:100%; margin-top:6px; font-size:11px; background:#0b1020; color:#94a3b8; border:1px solid #1e293b; border-radius:6px; padding:5px; box-sizing:border-box;"/>
+      <div><span id="ptz-status" class="muted" style="font-size:11px;"></span></div>
     </div>
     <div class="panel-h" style="margin-top:14px;">Up Next</div>
     <input type="text" id="upnext-text" placeholder="What's next e.g. Choir Ministration" style="font-size:12px;"/>
