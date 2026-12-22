@@ -487,6 +487,7 @@ async function poll() {
 }
 poll();
 </script>
+<button id="fsbtn">&#9974; Full screen</button>
 <script>
 /* Full screen: one tap (or double-click anywhere) fills whatever screen this
    window is on, so the projector shows only the feed with no browser frame. */
@@ -499,6 +500,5 @@ fsbtn.onclick = toggleFs;
 document.addEventListener('dblclick', toggleFs);
 document.addEventListener('fullscreenchange', () => { fsbtn.style.display = document.fullscreenElement ? 'none' : 'block'; });
 </script>
-<button id="fsbtn">&#9974; Full screen</button>
 </body>
 </html>
