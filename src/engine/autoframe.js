@@ -51,7 +51,10 @@ export class AutoFrame {
     try { target = await this._ask(id); } catch (e) {}
     if (target && !target.none) this._steer(id, target);
     const fails = this._fails.get(id) || 0;
-    this._schedule(id, fails >= 3 ? 9000 : 4200);
+    /* Captions and auto-frame share one key: while captions run, auto-frame
+       steps aside (about 12s per snapshot) so captions keep their quota. */
+    const capOn = (typeof window !== 'undefined' && window.__ROMNIFLUX_CAPTIONS_ON) || false;
+    this._schedule(id, capOn ? (fails >= 3 ? 20000 : 12000) : (fails >= 3 ? 9000 : 4200));
   }
 
   async _ask(id) {

@@ -42,7 +42,7 @@ export class CaptionDesk {
   _status(t) { this.onStatus(t); }
   start() {
     this._wantStop = false;
-    this.on = true;
+    this.on = true; try { window.__ROMNIFLUX_CAPTIONS_ON = true; } catch (e) {}
     this._triedModels = [];
     this._fails = {};
     if (this.engine === 'browser') this._startBrowser(); else this._startGemini();
@@ -54,9 +54,13 @@ export class CaptionDesk {
     clearTimeout(this._stopT); clearTimeout(this._restartT);
     try { if (this._rec && this._rec.state !== 'inactive') this._rec.stop(); } catch (e) {}
     try { if (this._sr) this._sr.abort(); } catch (e) {}
-    try { if (this._stream) this._stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    /* The program-mix tap's track is shared with the audio desk: never stop
+       it, or the next captions start records a dead stream and the recorder
+       refuses to start. Only a stream we opened ourselves (the mic) stops. */
+    try { if (this._stream && this._streamOwned !== false) this._stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
     this._rec = null; this._sr = null; this._stream = null;
     this.interim = '';
+    try { window.__ROMNIFLUX_CAPTIONS_ON = false; } catch (e) {}
     this._emit();
   }
   /* ---- Gemini engine ---- */
@@ -69,7 +73,7 @@ export class CaptionDesk {
     let stream = null;
     if (this.listen === 'mix' && this.getMix) {
       try { stream = this.getMix(); } catch (e) { stream = null; }
-      if (stream && stream.getAudioTracks().length) this.log('captions listening to the program mix');
+      if (stream && stream.getAudioTracks().length) { this.log('captions listening to the program mix'); this._streamOwned = false; }
       else stream = null;
     }
     if (!stream) {
@@ -102,7 +106,7 @@ export class CaptionDesk {
     };
     try { r.start(); } catch (e) { this._status('Recorder failed to start'); this.stop(); return; }
     this._rec = r;
-    this._stopT = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) {} }, 5000);
+    this._stopT = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) {} }, 8000);
   }
   /* Audio -> 16 kHz mono WAV, entirely in the browser: decode the webm the
      recorder produced, downmix and resample with an OfflineAudioContext, then
@@ -175,6 +179,7 @@ export class CaptionDesk {
         }
         clearTimeout(to);
         if (res.ok) {
+          this._busyFails = 0;
           this._netFails = 0;
           this._fails[model] = 0;
           this._triedModels = [];
@@ -190,19 +195,25 @@ export class CaptionDesk {
         if (res.status === 404) { this._triedModels.push(model); continue; }
         if (res.status === 400 || res.status === 403 || res.status === 401) { this._status('Gemini refused the key'); this.log('captions: Gemini refused the request (' + res.status + '): ' + msg); this.stop(); return; }
         if (res.status === 429 || res.status === 503) {
-          /* High demand is transient: retry the same model once, then hop to
-             the next model in the chain so captions keep flowing. */
+          /* Busy is transient: wait patiently (growing pauses, or as long as
+             Google's retryDelay asks) and hop models after two stubborn
+             rounds, so a busy key is never hammered every five seconds. */
+          this._busyFails = (this._busyFails || 0) + 1;
+          const m2 = (msg || '').match(/"retryDelay":\s*"(\d+)s"/) || (msg || '').match(/retry in (\d+)s/i);
+          const asked = m2 ? Math.min(30, Math.max(3, Number(m2[1]))) : null;
+          const wait = Math.min(30000, asked ? asked * 1000 : 5000 + (this._busyFails - 1) * 4000);
           this._fails[model] = (this._fails[model] || 0) + 1;
           const next = CAPT_MODELS.find((m) => m !== model && (this._fails[m] || 0) < 2);
           if (this._fails[model] >= 2 && next) {
             this.model = next;
             this._persistModel(next);
             this._status('Gemini busy on ' + model + ', switching to ' + next);
-            this.log('captions: ' + res.status + ' (high demand) on ' + model + ', switching to ' + next);
+            this.log('captions: ' + res.status + ' (busy) on ' + model + ', switching to ' + next);
           } else {
-            this._status('Gemini busy (high demand), retrying...');
-            this.log('captions: ' + res.status + ' (high demand) on ' + model + ', retrying');
-            await new Promise((r2) => setTimeout(r2, 5000));
+            this._status('Gemini busy, next try in ' + Math.round(wait / 1000) + 's...');
+            this.log('captions: ' + res.status + ' (busy) on ' + model + ', waiting ' + Math.round(wait / 1000) + 's before the next try');
+            if (this._busyFails === 3) this.log('captions: if this keeps up it is the free key pace, since captions and AI auto-frame share one key. v75 already slows the pace for you: captions send every 8 seconds and auto-frame steps aside while captions run.');
+            await new Promise((r2) => setTimeout(r2, wait));
           }
           break;
         }

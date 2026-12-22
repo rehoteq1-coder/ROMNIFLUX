@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 2:06 PM WAT · v74 · captions on the mix now name their inputs and say plainly when the mix is silent';
+const BUILD = 'Dec 22 2026 2:15 PM WAT · v75 · captions never kill the shared mix track so the recorder always starts, and the free key pace is respected: 8s caption rounds, auto-frame steps aside, patient busy waits';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
