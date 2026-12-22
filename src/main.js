@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 10:25 AM WAT · v64 · auto-frame: AI keeps the speaker framed on phone cameras';
+const BUILD = 'Dec 22 2026 10:45 AM WAT · v65 · page tabs stay put: On air no longer shows the other pages' sections after a refresh';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -930,10 +930,11 @@ function setPage(p, save = true) {
   if (save) { try { localStorage.setItem('romniflux.page', p); } catch (e) {} }
   document.querySelectorAll('.col .panel-h[data-page]').forEach((h) => {
     const show = h.dataset.page === p;
+    const fold = show && h.classList.contains('closed');   // keep the tray folded if the operator folded it
     h.style.display = show ? '' : 'none';
     let el = h.nextElementSibling;
     while (el && !(el.classList.contains('panel-h') && el.dataset.page)) {
-      el.style.display = show ? '' : 'none';
+      el.style.display = (show && !fold) ? '' : 'none';
       el = el.nextElementSibling;
     }
   });
@@ -1653,6 +1654,10 @@ const TRAY_HEADS = [...document.querySelectorAll('.panel-h')].filter(h =>
   ['Companion phone cameras', 'System log', 'Graphs', 'Display', 'Title & on-air text', 'Info ticker', 'Up Next', 'Church logo'].includes(h.textContent.trim()));
 TRAY_HEADS.forEach(head => {
   head.classList.add('trayhead');
+  if (head.dataset.page && head.dataset.page !== curPage) {   // its page is hidden right now; leave it hidden
+    head.onclick = () => setTray(head, !head.classList.contains('closed'));
+    return;
+  }
   let saved = null;
   try { const m = JSON.parse(lsGet(TRAY_KEY) || '{}'); if (trayKey(head) in m) saved = m[trayKey(head)] === 1; } catch (e) {}
   const closed = saved != null ? saved : !TRAY_OPEN_DEFAULT.includes(head.textContent.trim());
