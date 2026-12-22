@@ -23,15 +23,16 @@ export class WhipPublisher {
     const vs = canvas.captureStream(30);
     vs.getVideoTracks().forEach(t => pc.addTrack(t, vs));
     if (audioStream) audioStream.getAudioTracks().forEach(t => pc.addTrack(t, audioStream));
-    /* Sharper on air: hold the WebRTC encoder at a real bitrate and prefer
-       resolution over frame rate, so text and small print stay crisp. */
+    /* Smooth on weak internet: a real bitrate cap and balanced degradation, so
+       when upload bandwidth tightens the picture steps down instead of
+       freezing, and audio stays joined to it. */
     try {
       const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
       if (sender) {
         const prm = sender.getParameters();
-        prm.degradationPreference = 'maintain-resolution';
+        prm.degradationPreference = 'balanced';
         if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
-        prm.encodings[0].maxBitrate = 2500000;
+        prm.encodings[0].maxBitrate = 1200000;
         await sender.setParameters(prm);
       }
     } catch (e) { /* browser defaults are fine */ }

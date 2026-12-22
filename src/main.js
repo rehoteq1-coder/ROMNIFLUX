@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 6:00 PM WAT · v80 · install as an app: a Studio page button installs ROMNIFLUX as its own window on the laptop or a home-screen app on the phone, with no browser bars, working offline from the saved shell';
+const BUILD = 'Dec 22 2026 11:59 PM WAT · v81 · smoother on weak internet: the stream steps its picture down instead of freezing when upload bandwidth tightens';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
