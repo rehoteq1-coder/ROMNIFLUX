@@ -587,6 +587,13 @@
         <button id="ptz-preset-go">Show</button>
       </div>
       <button id="ptz-home" style="margin-top:6px;">Send camera home</button>
+      <div class="panel-h" style="margin-top:10px;">AI auto-frame</div>
+      <select id="af-cam" style="width:100%; margin-top:6px;"></select>
+      <select id="af-mode" style="margin-top:6px;">
+        <option value="0">Auto-frame: off</option>
+        <option value="1">Auto-frame: on</option>
+      </select>
+      <div class="muted" style="font-size:11px; margin-top:3px;">Watches the picture and glides the zoom to keep the main person framed. Uses the Captions Gemini key. For phone and fixed cameras.</div>
       <input type="text" id="ptz-bridge" placeholder="Bridge address (default http://localhost:8091)" style="width:100%; margin-top:6px; font-size:11px; background:#0b1020; color:#94a3b8; border:1px solid #1e293b; border-radius:6px; padding:5px; box-sizing:border-box;"/>
       <div><span id="ptz-status" class="muted" style="font-size:11px;"></span></div>
     </div>
@@ -625,7 +632,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=51"></script>
+<script type="module" src="src/main.js?v=52"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

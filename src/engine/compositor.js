@@ -75,7 +75,7 @@ export class Compositor {
   stop() { if (this._raf) cancelAnimationFrame(this._raf); }
 
   addSource(src) {
-    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), zoom: src.zoom || 1, lastDrawn: null };
+    const entry = { ...src, orient: src.orient || '', rotate: (src.rotate != null ? src.rotate : null), zoom: src.zoom || 1, zoomX: 0.5, zoomY: 0.5, lastDrawn: null };
     // offscreen holder keeps the last good frame for never-black behaviour
     entry.hold = document.createElement('canvas');
     entry.hold.width = this.canvas.width; entry.hold.height = this.canvas.height;
@@ -179,6 +179,27 @@ export class Compositor {
     this.render();   // zoom acts at once, never waits for the next loop tick
   }
 
+  /* Zoom with a point of interest (v64, for the auto-frame AI): the crop
+     centres on (zx, zy), each 0..1 across the source picture. */
+  setZoomPan(id, z, zx, zy) {
+    const e = this.sources.get(id); if (!e) return;
+    e.zoom = Math.max(1, Math.min(4, Number(z) || 1));
+    if (e.zoom > 1) { e.zoomX = Math.max(0, Math.min(1, Number(zx) || 0)); e.zoomY = Math.max(0, Math.min(1, Number(zy) || 0)); }
+    else { e.zoomX = 0.5; e.zoomY = 0.5; }
+    this.render();
+  }
+
+  /* A small, un-zoomed, correctly-rotated snapshot of a source for the
+     auto-frame AI, so it always sees the whole scene, not the crop. */
+  captureScene(id, cw = 320, ch = 180) {
+    const e = this.sources.get(id); if (!e || !e.el) return null;
+    const el = e.el;
+    if (el instanceof HTMLVideoElement && (el.readyState < 2 || !el.videoWidth)) return null;
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    try { this._fitDraw(c.getContext('2d'), el, { ...e, zoom: 1 }, cw, ch); } catch (err) { return null; }
+    return c;
+  }
+
   /* A source's picture onto a small monitor canvas, honouring its zoom and
      rotation, so the row and multiview previews show the zoom the moment it
      is picked instead of ignoring it. */
@@ -202,6 +223,10 @@ export class Compositor {
     const w = sw * s * z, h = sh * s * z;
     g.save();
     g.translate(cw / 2, ch / 2);
+    if (z > 1 && entry.zoomX != null) {
+      const mx = Math.max(0, (w - cw) / 2), my = Math.max(0, (h - ch) / 2);
+      g.translate(Math.max(-mx, Math.min(mx, (0.5 - entry.zoomX) * w)), Math.max(-my, Math.min(my, (0.5 - entry.zoomY) * h)));
+    }
     g.rotate(rot * Math.PI / 180);
     g.drawImage(frame, -w / 2, -h / 2, w, h);
     g.restore();

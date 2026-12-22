@@ -1,7 +1,8 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=12';
+import { Compositor } from './engine/compositor.js?v=13';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
+import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
@@ -24,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 10:05 AM WAT · v63 · paging: the right rail is now pages — On air, Cameras, Captions, Stream, Studio';
+const BUILD = 'Dec 22 2026 10:25 AM WAT · v64 · auto-frame: AI keeps the speaker framed on phone cameras';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -222,6 +223,7 @@ function renderSources() {
     if (s && s.zoom > 1) sel.value = String(s.zoom);
   });
   renderMultiview(st);
+  afRender();
 }
 
 /* Multiview strip: every connected source as a live tile under the preview. */
@@ -947,6 +949,35 @@ function setPage(p, save = true) {
   }
   setPage(PAGES.some((p) => p.id === curPage) ? curPage : 'onair', false);
 })();
+
+/* Auto-frame (v64): the AI watches a phone or fixed camera and glides the
+   zoom to keep the main person framed. Lives on the Cameras page, inside
+   the camera desk. */
+const autoFrame = new AutoFrame({
+  comp: studio.comp,
+  keyOf: () => captionCfg().key,
+  log
+});
+function afRender() {
+  try {
+    const sel = $('af-cam'); if (!sel) return;
+    const cams = studio.comp.state().sources.filter((s) => s.type === 'camera' || s.type === 'companion');
+    const keep = sel.value;
+    sel.innerHTML = cams.map((s) => `<option value="${s.id}">${s.label}</option>`).join('') || '<option value="">No camera connected</option>';
+    if (keep && cams.some((s) => String(s.id) === keep)) sel.value = keep;
+    $('af-mode').value = autoFrame.isEnabled(Number(sel.value)) ? '1' : '0';
+  } catch (e) {}
+}
+$('af-cam').onchange = () => { $('af-mode').value = autoFrame.isEnabled(Number($('af-cam').value)) ? '1' : '0'; };
+$('af-mode').onchange = (e) => {
+  const id = Number($('af-cam').value);
+  if (!id) { e.target.value = '0'; return; }
+  const want = e.target.value === '1';
+  if (want && !captionCfg().key) { e.target.value = '0'; log('auto-frame needs your free Gemini key — paste it in the Captions panel first'); return; }
+  autoFrame.toggle(id, want);
+  const src = studio.comp.sources.get(id) || {};
+  log('auto-frame ' + (want ? 'on' : 'off') + ': ' + (src.label || id));
+};
 
 {
   const s = captionCfg();
