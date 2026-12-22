@@ -73,12 +73,13 @@ export class CaptionDesk {
       else stream = null;
     }
     if (!stream) {
+      if (this.listen === 'mix') this.log('captions: the program mix is not available yet, so the laptop microphone is carrying captions for now. Attach a live audio source (mixer line-in or a phone camera) and restart captions to hear it.');
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       } catch (e) { this._status('Microphone refused or missing'); this.log('captions: could not open the microphone (' + ((e && e.name) || '') + ')'); this.stop(); return; }
     }
     this._stream = stream;
-    this._status('Listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini)...');
+    this._status('Listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini, ' + (this.listen === 'mix' ? 'program mix' : 'microphone') + ')...');
     this.log('captions listening (' + (CAPT_LANGS[this.lang] || '') + ', Gemini engine, model ' + this.model + ')');
     this._recCycle();
   }

@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 22 2026 1:30 PM WAT · v72 · Gemini captions ride out a weak network with growing pauses instead of hammering it';
+const BUILD = 'Dec 22 2026 1:55 PM WAT · v73 · captions ride the program mix for real: the audio desk wakes before captions start and the log names the ear in use';
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
   companions: new CompanionHub({}, { mode: LOCAL_MODE ? 'local' : 'firebase' }), display: null, sessionCode: null, nextId: 1,
@@ -876,7 +876,7 @@ function captionCfg() {
 function saveCaptionCfg() {
   try { lsSet(CAPT_KEY, JSON.stringify({ engine: $('cap-engine').value, lang: $('cap-lang').value, key: $('cap-key').value, model: $('cap-model').value, listen: $('cap-listen').value })); } catch (e) {}
 }
-$('cap-toggle').onclick = () => {
+$('cap-toggle').onclick = async () => {
   if (captionDesk.on) {
     captionDesk.stop();
     $('cap-toggle').textContent = 'Start captions';
@@ -891,6 +891,14 @@ $('cap-toggle').onclick = () => {
   captionDesk.model = s.model || 'gemini-3.5-flash-lite';
   captionDesk.listen = s.listen || 'mic';
   if (s.engine === 'gemini' && !captionDesk.key) { log('paste your free Gemini API key in the Captions panel first (aistudio.google.com)'); return; }
+  if (captionDesk.listen === 'mix') {
+    /* The audio desk sleeps until a source attaches or you go live. Wake it
+       here so the program-mix tap exists before captions open it. */
+    try { await studio.audio.init(); } catch (e) {}
+    if (!studio.audio.channels || !studio.audio.channels.size) {
+      log('captions: the program mix is empty right now. Attach the mixer line-in or a phone camera (phone mics ride into the mix), then restart captions; until then it would hear silence.');
+    }
+  }
   captionDesk.start();
   $('cap-toggle').textContent = 'Stop captions';
   $('cap-status').textContent = s.engine === 'gemini' ? 'Listening · Gemini engine' : 'Listening · browser engine';
@@ -907,9 +915,10 @@ $('cap-test').onclick = () => {
   if (captionDesk.on) log('engine/language change takes effect from the next Start');
 }));
 $('cap-key').addEventListener('change', saveCaptionCfg);
-if ($('cap-listen')) $('cap-listen').addEventListener('change', () => {
+if ($('cap-listen')) $('cap-listen').addEventListener('change', async () => {
   saveCaptionCfg();
   captionDesk.listen = $('cap-listen').value;
+  if (captionDesk.listen === 'mix') { try { await studio.audio.init(); } catch (e) {} }
   if (captionDesk.on) { captionDesk.stop(); captionDesk.start(); }
   log('captions listen to ' + ($('cap-listen').value === 'mix' ? 'the program mix (what airs)' : 'the laptop microphone'));
 });
