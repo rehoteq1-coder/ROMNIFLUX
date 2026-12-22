@@ -186,7 +186,9 @@ export class CaptionDesk {
           if (model !== this.model) { this.model = model; this._persistModel(model); }
           const j = await res.json();
           const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
-          this._absorb(parts.map((p) => p.text || '').join('\n'));
+          const raw = parts.map((p) => p.text || '').join('\n');
+          const got = this._absorb(raw);
+          if (got === 'none') this.log('captions: Gemini answered but no caption came out of it' + (raw.trim() ? ', reply started: ' + raw.slice(0, 70).replace(/\n/g, ' | ') : ' (it returned an empty reply)'));
           lastErr = '';
           break;
         }
@@ -234,15 +236,16 @@ export class CaptionDesk {
     const clean = (s) => s.replace(/^\(|\)$/g, '').trim();
     let spoken = clean(grab('SPOKEN'));
     if (!spoken) spoken = clean(t.split(/\n/).filter((l) => !/^\s*(EN|YO)\s*:/i.test(l)).join(' '));
-    if (!spoken || spoken === 'none') return;
+    if (!spoken || spoken === 'none') return 'none';
     const last = this.lines[this.lines.length - 1];
-    if (last && last.spoken === spoken) return;
+    if (last && last.spoken === spoken) return 'dup';
     const other = clean(this.lang === 'yo' ? grab('EN') : grab('YO'));
     this.lines.push({ spoken, other });
     if (this.lines.length > 4) this.lines.shift();
     this.interim = '';
     this._status('On air: ' + spoken.slice(0, 46));
     this._emit();
+    return 'new';
   }
   /* ---- Browser engine ---- */
   _startBrowser() {
