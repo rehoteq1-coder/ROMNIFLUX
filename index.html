@@ -605,6 +605,26 @@
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
     </div>
+    <div class="panel-h" id="slides-panel-h" style="margin-top:14px;" data-page="slides">Slides (photo show)</div>
+    <div id="slides-panel">
+      <button id="slides-add">Add photos</button>
+      <input type="file" id="slides-file" accept="image/*" multiple style="display:none" />
+      <div id="slides-strip" style="margin-top:8px;"></div>
+      <select id="slides-auto" style="margin-top:8px; width:100%;">
+        <option value="0" selected>Slide show: manual</option>
+        <option value="5">Slide show: change every 5 seconds</option>
+        <option value="10">Slide show: change every 10 seconds</option>
+        <option value="15">Slide show: change every 15 seconds</option>
+        <option value="30">Slide show: change every 30 seconds</option>
+        <option value="60">Slide show: change every 60 seconds</option>
+      </select>
+      <div style="margin-top:8px;">
+        <button id="slides-prev">&#9664; Prev</button>
+        <button id="slides-next" style="margin-left:6px;">Next &#9654;</button>
+        <button id="slides-onair" style="margin-left:6px;">ON AIR</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:6px;">The slideshow sits in the Sources list; Fill, Zoom and ROT work on it there like any screen.</div>
+    </div>
     <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;" data-page="cams">Camera desk (PTZ)</div>
     <div id="ptz-panel">
       <select id="ptz-cam" style="width:100%;"></select>
@@ -696,7 +716,7 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=74"></script>
+<script type="module" src="src/main.js?v=75"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
