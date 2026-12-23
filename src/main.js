@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 12:15 AM WAT · v82 · stream quality dropdown on the Broadcast panel: High keeps the sharp picture by default, Light steps down only when the internet is weak';
+const BUILD = 'Dec 23 2026 9:25 PM WAT · v83 · media rows got PAUSE and ROT: freeze a video or turn it upright when it sits wrong on the program';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -230,6 +230,7 @@ function renderSources() {
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
+        ${(s.type === 'file' || s.type === 'media') ? `<button data-act="pause" data-id="${s.id}" title="Freeze or resume this video">${(studio.comp.sources.get(s.id) &amp;&amp; studio.comp.sources.get(s.id).el &amp;&amp; studio.comp.sources.get(s.id).el.paused) ? 'PLAY' : 'PAUSE'}</button><button data-act="rot" data-id="${s.id}" title="Turn the picture upright when it sits wrong on the program">ROT</button>` : ''}
         <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
@@ -337,6 +338,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
+  if (b.dataset.act === 'pause') { const en = studio.comp.sources.get(id); const v = en && en.el; if (v && v.tagName === 'VIDEO') { if (v.paused) { v.play(); log('playing: ' + en.label); } else { v.pause(); log('paused: ' + en.label); } renderSources(); } }
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
     if (studio.thirdBoards && studio.thirdBoards.has(id)) { const tb = studio.thirdBoards.get(id); if (tb && tb.board && tb.board.stop) tb.board.stop(); studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
     if (studio.stingerBoards && studio.stingerBoards.has(id)) { studio.stingerBoards.get(id).board.stop(); studio.stingerBoards.delete(id); if (stingerActiveId === id) stingerActiveId = [...studio.stingerBoards.keys()][0] || null; }

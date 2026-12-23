@@ -8,12 +8,12 @@ export function makeVideoEl(stream) {
 }
 
 export async function addCamera(label) {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
   return { label: label || 'Camera', type: 'camera', stream, el: makeVideoEl(stream) };
 }
 
 export async function addDesktop() {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
   stream.getVideoTracks()[0].addEventListener('ended', () => stream.dispatchEvent(new Event('stopped')));
   return { label: 'Screen Share', type: 'desktop', stream, el: makeVideoEl(stream) };
 }
@@ -31,7 +31,25 @@ export async function addFile(label, fileOrUrl) {
   await new Promise((res, rej) => { v.oncanplay = res; v.onerror = rej; });
   try { await v.play(); } catch (err) { /* autoplay refused; first frame still draws */ }
   const stream = v.captureStream(30);
-  return { label: label || 'Media', type: 'file', el: v, stream };
+  /* File audio into the mix without playing over the speakers: the element's
+     sound is rerouted through Web Audio to a capture-only stream. A muted
+     element feeds SILENCE into that graph, so unmute the instant before the
+     reroute takes over the element's output; after it, the element's own
+     speakers path is disconnected, so nothing plays over the room. */
+  try {
+    const actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') await actx.resume();
+    v.muted = false;
+    const srcNode = actx.createMediaElementSource(v);
+    const dest = actx.createMediaStreamDestination();
+    srcNode.connect(dest);
+    /* The browser can silently suspend this context mid-playback; revive it. */
+    const keepAlive = () => { if (actx.state === 'suspended') actx.resume().catch(() => {}); };
+    actx.onstatechange = keepAlive;
+    document.addEventListener('visibilitychange', keepAlive);
+    const merged = new MediaStream([...stream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    return { label: label || 'Media', type: 'file', el: v, stream: merged };
+  } catch (err) { v.muted = true; return { label: label || 'Media', type: 'file', el: v, stream }; }
 }
 
 export async function listCameras() {

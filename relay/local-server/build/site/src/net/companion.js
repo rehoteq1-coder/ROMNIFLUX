@@ -16,6 +16,19 @@ const FB_CONFIG = {
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 const ICE_LOCAL = { iceServers: [] };   // same WiFi: direct connection, no STUN needed
 
+/* Firebase push ids carry their own timestamp in the first 8 characters. */
+function pushTime(pid) {
+  const AL = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let t = 0;
+  pid = String(pid);
+  for (let i = 0; i < 8 && i < pid.length; i++) {
+    const ix = AL.indexOf(pid[i]);
+    if (ix < 0) return 0;
+    t = t * 64 + ix;
+  }
+  return t;
+}
+
 export class CompanionHub {
   constructor(hooks = {}, opts = {}) {
     this.onStream = hooks.onStream || (() => {});
@@ -28,6 +41,7 @@ export class CompanionHub {
     this.listening = new Set();
     this.codes = new Set();
     this._localPolls = new Map();
+    this._stallTimers = new Map(); this._stallLast = new Map(); this._stallSince = new Map();
   }
 
   async init() {
@@ -90,6 +104,12 @@ export class CompanionHub {
           // rides as fresh as the link allows instead of banking seconds
           const rx = e.receiver;
           if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
+          // hotspot power-save stalls the link in bursts; the track mutes while
+          // frames stop. Report it so the compositor holds the last good frame
+          // instead of painting black.
+          e.track.onmute = () => { if (this.onFreeze) this.onFreeze(code, true); };
+          e.track.onunmute = () => { if (this.onFreeze) this.onFreeze(code, false); };
+          if (e.track.muted && this.onFreeze) this.onFreeze(code, true);
         }
         if (e.track.kind !== 'video') {
           if (entry.mix) { try { entry.mix.addTrack(e.track); this.onAudio(code, e.track); } catch (err) {} }
@@ -107,25 +127,14 @@ export class CompanionHub {
       pc.onicecandidate = e => { if (e.candidate) base.child('studio_ice').push(e.candidate.toJSON()); };
       pc.onconnectionstatechange = () => {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
-        if (pc.connectionState === 'connected') clearTimeout(entry.discTimer);
+        if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
         if (pc.connectionState === 'disconnected') {
-          // brief drops recover on their own; re-pair only after 6s of dead air
-          entry.discTimer = setTimeout(() => {
-            if (['disconnected', 'failed'].includes(pc.connectionState)) {
-              if (entry.unsub) entry.unsub();
-              try { pc.close(); } catch (e2) {}
-              this.peers.delete(code);
-              offerRef.remove().catch(() => {});
-              this.onStatus(`camera ${code}: lost, waiting for the phone to rejoin`);
-            }
-          }, 6000);
+          // v45: a weak moment is never a teardown; the held picture covers it.
+          this.onStatus(`camera ${code}: link weak, holding`);
         }
         if (pc.connectionState === 'failed') {
-          if (entry.unsub) entry.unsub();
-          try { pc.close(); } catch (e2) {}
-          this.peers.delete(code);
-          offerRef.remove().catch(() => {});
-          this.onStatus(`camera ${code}: failed, waiting for the phone to rejoin`);
+          this._stopStall(code);
+          this.onStatus(`camera ${code}: failed \u2014 re-pair the phone manually`);
         }
       };
       try {
@@ -133,6 +142,13 @@ export class CompanionHub {
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         base.child('studio_answer').set({ type: answer.type, sdp: answer.sdp, oid: offer.oid || null });
+        /* More live cameras than one link can carry at full rate: tell every
+           phone to send lighter so all of them keep moving. */
+        if (this.db && this.codes && this.codes.size) {
+          const n = this.codes.size;
+          const hint = n <= 1 ? 700000 : (n === 2 ? 400000 : 280000);
+          this.codes.forEach(c => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
+        }
       } catch (e) {
         this.onError(`pairing ${code} failed: ${e.message}`);
         if (entry.unsub) entry.unsub();
@@ -151,6 +167,31 @@ export class CompanionHub {
   /* LAN-only pairing: the phone posts its offer to the little server running on
      the studio laptop, the studio answers the same way. No Firebase, no STUN,
      nothing leaves the church WiFi. */
+  /* Phones that paired onto a code no studio is listening on (a stale code
+     after a reload, a typo, or the studio that made it is closed). Report the
+     fresh ones so the operator can adopt them with one click. */
+  watchStrays(onStrays, maxAgeMs = 10 * 60 * 1000) {
+    if (this.mode !== 'firebase') return;
+    this.init().then(() => {
+      this.db.ref('omniflux/sessions').on('value', (snap) => {
+        const all = snap.val() || {};
+        const strays = [];
+        for (const code of Object.keys(all)) {
+          const ses = all[code];
+          const offer = ses && ses.companion_offer;
+          if (!offer || !offer.sdp || ses.studio_answer) continue;
+          if (this.listening.has(code)) continue;
+          let newest = 0;
+          const ice = ses.companion_ice || {};
+          for (const pid of Object.keys(ice)) newest = Math.max(newest, pushTime(pid));
+          if (!newest || Date.now() - newest > maxAgeMs) continue;
+          strays.push({ code, device: offer.device || 'Phone' });
+        }
+        onStrays(strays);
+      }, () => {});
+    }).catch(() => {});
+  }
+
   _listenLocal(code) {
     const seen = { oid: null };
     const tick = async () => {
@@ -171,6 +212,8 @@ export class CompanionHub {
             // same floor for LAN pairing
             const rx = ev.receiver;
             if (rx) { try { rx.jitterBufferTarget = 0; } catch (err) {} try { rx.playoutDelayHint = 0; } catch (err) {} }
+            ev.track.onmute = () => { if (this.onFreeze) this.onFreeze(code, true); };
+            ev.track.onunmute = () => { if (this.onFreeze) this.onFreeze(code, false); };
             entry.mix = new MediaStream([ev.track]);
             const p = this.peers.get(code);
             if (!p || !p.started) { if (p) p.started = true; this.onStream(code, entry.mix, offer.device || 'Phone'); }
@@ -181,7 +224,9 @@ export class CompanionHub {
           }
         };
         pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'connected') this._watchStall(code);
           if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            this._stopStall(code);
             try { if (entry.unsub) entry.unsub(); } catch (e) {}
             this.peers.delete(code);
             this.onStatus(`camera ${code} dropped, waiting to rejoin…`);
@@ -221,9 +266,45 @@ export class CompanionHub {
     this.onStatus(`waiting for camera on code ${code} (church LAN)`);
   }
 
+  /* Picture watchdog: a camera can sit "connected" while the phone has stopped
+     sending frames (screen locked, browser throttled). Watch framesDecoded and
+     if the picture is truly frozen for a while, drop the link and let the
+     phone's auto-rejoin bring it back on the same code. */
+  _watchStall(code) {
+    if (this._stallTimers.has(code)) return;
+    const t = setInterval(async () => {
+      const p = this.peers.get(code);
+      if (!p || p.pc.connectionState !== 'connected') { this._stallLast.delete(code); this._stallSince.delete(code); return; }
+      try {
+        let frames = null;
+        const stats = await p.pc.getStats();
+        stats.forEach((r) => { if (r.type === 'inbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) frames = r.framesDecoded || 0; });
+        if (frames == null) return;
+        const last = this._stallLast.has(code) ? this._stallLast.get(code) : frames;
+        if (frames > last) { this._stallLast.set(code, frames); this._stallSince.delete(code); return; }
+        if (!this._stallSince.has(code)) this._stallSince.set(code, Date.now());
+        /* A squeezed link freezes the picture for a while and then recovers on
+           its own; only a camera that is truly stuck (well past a squeeze)
+           gets reeled in. 45s keeps brief hot-spot squeezes from tearing the
+           link down. */
+        if (Date.now() - this._stallSince.get(code) < 45000) return;
+        this.onStatus(`camera ${code}: picture frozen over 45s, holding`);
+        this._stopStall(code);
+      } catch (e) {}
+    }, 3000);
+    this._stallTimers.set(code, t);
+  }
+
+  _stopStall(code) {
+    const t = this._stallTimers.get(code);
+    if (t) clearInterval(t);
+    this._stallTimers.delete(code); this._stallLast.delete(code); this._stallSince.delete(code);
+  }
+
   getOrient(code) { const p = this.peers.get(code); return p ? (p.orient || '') : ''; }
 
   closeSession(code) {
+    this._stopStall(code);
     const p = this.peers.get(code);
     if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
     this.listening.delete(code);
