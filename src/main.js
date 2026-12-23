@@ -14,8 +14,8 @@ import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=3';
 import { StingerBoard } from './engine/stinger.js?v=1';
-import { CompanionHub } from './net/companion.js?v=2';
-import { RemoteHub } from './net/remote.js?v=1';
+import { CompanionHub } from './net/companion.js?v=3';
+import { RemoteHub } from './net/remote.js?v=2';
 import { DisplayFeed } from './net/display.js?v=7';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 11:55 PM WAT · v88 · cache-bust: the v87 board design hooks now load fresh on every visit (engine imports version-bumped). Board backdrops and the Slides delete button unchanged';
+const BUILD = 'Dec 24 2026 12:40 AM WAT · v89 · reconnect fix: tab and phone re-pairing now wipes the sessions old ICE pile so every fresh connection starts clean, and the tab picture feed is lighter (2s, smaller jpeg). Board backdrops and Slides delete unchanged';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -635,12 +635,12 @@ setInterval(() => {
     const sources = st.sources.map(s => ({ id: s.id, label: s.label, type: s.type, muted: studio.audio.isMuted(s.id) }));
     studio.remote.send({ kind: 'state', sources, program: st.program, preview: st.preview, pgmJpeg: snapJpeg(studio.comp.canvas), prvJpeg: studio.comp.previewCanvas ? snapJpeg(studio.comp.previewCanvas) : null });
   } catch (e) {}
-}, 1000);
+}, 2000);
 function snapJpeg(srcCanvas) {
-  const c = document.createElement('canvas'); c.width = 480; c.height = 270;
+  const c = document.createElement('canvas'); c.width = 320; c.height = 180;
   const g = c.getContext('2d');
-  try { g.drawImage(srcCanvas, 0, 0, 480, 270); } catch (e) { return null; }
-  try { return c.toDataURL('image/jpeg', 0.5); } catch (e) { return null; }
+  try { g.drawImage(srcCanvas, 0, 0, 320, 180); } catch (e) { return null; }
+  try { return c.toDataURL('image/jpeg', 0.42); } catch (e) { return null; }
 }
 
 /* A phone that paired onto a code no camera slot here listens on: surface it

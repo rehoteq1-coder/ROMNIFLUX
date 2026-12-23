@@ -60,6 +60,10 @@ export class RemoteHub {
     this.oid = offer.oid || null;
     const code = this.code;
     const base = this.db.ref('omniflux/sessions/' + code);
+    // v89: clear this session's ICE piles so the fresh connection never
+    // replays every stale candidate from every earlier attempt
+    base.child('remote_ice').remove().catch(() => {});
+    base.child('studio_ice_r').remove().catch(() => {});
     const pc = new RTCPeerConnection(ICE);
     this.pc = pc;
     this.onStatus('remote joining…');

@@ -93,6 +93,10 @@ export class CompanionHub {
         clearTimeout(prev.discTimer);
         try { prev.pc.close(); } catch (e) {}
         this.peers.delete(code);
+        // v89: clear this session's ICE piles so the fresh connection never
+        // replays every stale candidate from every earlier attempt
+        base.child('companion_ice').remove().catch(() => {});
+        base.child('studio_ice').remove().catch(() => {});
       }
       const pc = new RTCPeerConnection(ICE);
       const entry = { pc, oid: offer.oid || null, orient: offer.orient || '', started: false, mix: null };
