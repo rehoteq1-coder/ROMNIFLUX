@@ -1938,7 +1938,7 @@ setInterval(() => {
    on the tab opens it for work. The hymn tray's tab reads the hymn number.
    Choices are remembered; Transition, Audio and Broadcast stay open. */
 const TRAY_KEY = 'romniflux.trays';
-const TRAY_OPEN_DEFAULT = ['Transition', 'Audio', 'Broadcast'];
+const TRAY_OPEN_DEFAULT = ['Transition', 'Audio', 'Broadcast', 'Remote control (tab)'];
 function trayKey(head) { return head.id || ('tray:' + (head.dataset.orig || head.textContent.trim())); }
 function updateTrayLabel(head) {
   if (!head.dataset.orig) head.dataset.orig = head.textContent.trim();

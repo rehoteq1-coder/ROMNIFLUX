@@ -436,9 +436,9 @@
     <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
     <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=… (scan the QR or type the code)</div>
     <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
-    <div style="margin-top:10px; border-top:1px solid #1e293b; padding-top:8px;">
-      <div style="font-size:12px; color:#7dd3fc; font-weight:700;">Remote control (tab)</div>
-      <div style="margin-top:6px; display:flex; gap:6px;"><button id="remote-open">Open the remote desk</button><button id="remote-close">Close</button></div>
+    <div class="panel-h" id="remote-panel-h">Remote control (tab)</div>
+    <div>
+      <div style="display:flex; gap:6px;"><button id="remote-open">Open the remote desk</button><button id="remote-close">Close</button></div>
       <div style="margin-top:6px;"><span class="code-big" id="remote-code">— — — — — —</span> <span id="remote-status" class="muted" style="font-size:11px;"></span></div>
       <canvas id="remote-qr" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
       <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" id="remote-url-line"></div>

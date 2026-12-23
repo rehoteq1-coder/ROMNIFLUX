@@ -62,6 +62,11 @@ $('take').onclick = () => send({ cmd: 'take' });
 $('sprev').onclick = () => send({ cmd: 'slides', dir: 'prev' });
 $('snext').onclick = () => send({ cmd: 'slides', dir: 'next' });
 
+/* the QR carries the code: prefill and join by itself */
+const q = new URLSearchParams(location.search);
+const qc = (q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+if (qc.length === 6) { $('code').value = qc; $('joinbtn').click(); }
+
 $('joinbtn').onclick = async () => {
   const c = $('code').value.trim().toUpperCase();
   if (c.length !== 6) { $('jstatus').textContent = 'the code has 6 characters'; return; }
