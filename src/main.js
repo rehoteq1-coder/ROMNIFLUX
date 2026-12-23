@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 9:25 PM WAT · v83 · media rows got PAUSE and ROT: freeze a video or turn it upright when it sits wrong on the program';
+const BUILD = 'Dec 23 2026 9:45 PM WAT · v84 · fill and zoom fixed: the frame dropdown now remembers its choice after every re-render, manual zoom recentres and takes over from auto-frame';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -323,6 +323,7 @@ $('source-list').addEventListener('change', e => {
   const sel = e.target.closest('select[data-zoom]'); if (!sel) return;
   const id = Number(sel.dataset.zoom);
   studio.comp.setZoom(id, Number(sel.value));
+  if (autoFrame.isEnabled(id)) { autoFrame.toggle(id, false); const s0 = studio.comp.sources.get(id); log('auto-frame off on ' + ((s0 && s0.label) || id) + ': manual zoom takes over'); }
   log('zoom ' + sel.value + 'x: ' + ((studio.comp.sources.get(id) || {}).label || id));
 });
 $('source-list').addEventListener('click', e => {

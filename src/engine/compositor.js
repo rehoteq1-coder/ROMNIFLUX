@@ -231,6 +231,9 @@ export class Compositor {
   setZoom(id, z) {
     const e = this.sources.get(id); if (!e) return;
     e.zoom = Math.max(1, Math.min(4, Number(z) || 1));
+    /* Manual zoom zooms around the centre: auto-frame may have left the pan
+       point anywhere, and a fresh manual pick should not inherit it. */
+    e.zoomX = 0.5; e.zoomY = 0.5;
     this.render();   // zoom acts at once, never waits for the next loop tick
   }
 
@@ -844,7 +847,7 @@ export class Compositor {
   state() {
     return {
       program: this.program, preview: this.preview,
-      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient, zoom: s.zoom || 1 })),
+      sources: [...this.sources.values()].map(s => ({ id: s.id, label: s.label, type: s.type, sessionCode: s.sessionCode, orient: s.orient, zoom: s.zoom || 1, fill: s.fill })),
       overlay: this.overlay,
       transition: { ...this.transition }
     };
