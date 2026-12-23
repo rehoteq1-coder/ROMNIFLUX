@@ -21,6 +21,7 @@
 <body>
 <canvas id="out" width="1280" height="720"></canvas>
 <div id="badge">WAITING — open the projector from the studio's "Send program to projector page" button</div>
+<script src="src/engine/backdrops.js?v=1"></script>
 <script type="module">
 import './src/engine/season.js';
 /* ROMNIFLUX projector page.
@@ -274,12 +275,13 @@ function paintTicker(tk) {
   const msg = items.join('      \u2022      ');
   g.save();
   const _t = window.Season ? Season.cur() : null;
-  g.fillStyle = _t ? _t.tickerBg : 'rgba(10,10,28,.88)'; g.fillRect(0, y0, W, h);
-  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
+  const B = window.Backdrops ? Backdrops.paintBar(g, 0, y0, W, h, 'ticker') : null;
+  g.fillStyle = B ? B.bar : (_t ? _t.tickerBg : 'rgba(10,10,28,.88)'); g.fillRect(0, y0, W, h);
+  g.fillStyle = B ? B.accent : (window.Season ? Season.edge : '#22d3ee'); g.fillRect(0, y0, W, 3);
   g.font = F(26, 'bold');
   const label = tk.label || 'INFO';
   const lw = Math.max(96, g.measureText(label).width + 36);
-  g.fillStyle = _t ? _t.tickerChip : 'rgba(76,29,149,.95)'; g.fillRect(0, y0 + 3, lw, h - 3);
+  g.fillStyle = B ? B.chip : (_t ? _t.tickerChip : 'rgba(76,29,149,.95)'); g.fillRect(0, y0 + 3, lw, h - 3);
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(label, lw / 2, y0 + h / 2 + 1);
   g.font = F(32, 600); g.textAlign = 'left';

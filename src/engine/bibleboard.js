@@ -129,6 +129,7 @@ export class BibleBoard {
          words stay readable against bright daylight shots. */
       g.fillStyle = 'rgba(5,6,18,0.5)'; g.fillRect(0, 0, W, H);
       g.save(); g.globalAlpha = 0.55 * a;
+      if (window.Backdrops && Backdrops.paintBoard(g, W, H, 'bible')) { g.restore(); this._fadedVignette(g, W, H); return; }
       if (window.Season && Season.paintBoardBg(g, W, H)) { g.restore(); this._fadedVignette(g, W, H); return; }
       const grad = g.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');
@@ -137,6 +138,7 @@ export class BibleBoard {
     }
     g.save(); g.globalAlpha = a;
     if (bg === 'brand') {
+      if (window.Backdrops && Backdrops.paintBoard(g, W, H, 'bible')) { g.restore(); return; }
       if (window.Season && Season.paintBoardBg(g, W, H)) return;
       const grad = g.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#4C1D95'); grad.addColorStop(0.55, '#251266'); grad.addColorStop(1, '#1E1B4B');

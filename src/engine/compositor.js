@@ -695,14 +695,15 @@ export class Compositor {
     const S = window.Season ? Season.cur() : null;
     const msg = items.join('      •      ');
     ctx.save();
-    ctx.fillStyle = S ? S.tickerBg : 'rgba(10,10,28,.88)';
+    const B = window.Backdrops ? Backdrops.paintBar(ctx, 0, y0, cw, h, 'ticker') : null;
+    ctx.fillStyle = B ? B.bar : (S ? S.tickerBg : 'rgba(10,10,28,.88)');
     ctx.fillRect(0, y0, cw, h);
-    ctx.fillStyle = S ? S.edge : '#22d3ee';
+    ctx.fillStyle = B ? B.accent : (S ? S.edge : '#22d3ee');
     ctx.fillRect(0, y0, cw, 3);
     ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
     const label = this.ticker.label || 'INFO';
     const lw = Math.max(96, ctx.measureText(label).width + 36);
-    ctx.fillStyle = S ? S.tickerChip : 'rgba(76,29,149,.95)';
+    ctx.fillStyle = B ? B.chip : (S ? S.tickerChip : 'rgba(76,29,149,.95)');
     ctx.fillRect(0, y0 + 3, lw, h - 3);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

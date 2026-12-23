@@ -27,6 +27,13 @@ export function addSlideshow(label, opts) {
   function show(i) { if (!st.images.length) return; st.idx = (i + st.images.length) % st.images.length; paint(); if (st.onChange) st.onChange(); }
   function next() { show(st.idx + 1); }
   function prev() { show(st.idx - 1); }
+  function remove(i) {
+    if (i < 0 || i >= st.images.length) return;
+    try { URL.revokeObjectURL(st.urls[i]); } catch (e) {}
+    st.images.splice(i, 1); st.urls.splice(i, 1);
+    if (st.idx >= st.images.length) st.idx = Math.max(0, st.images.length - 1);
+    paint(); if (st.onChange) st.onChange();
+  }
   function addFiles(files) {
     const list = [...files];
     if (!list.length) return Promise.resolve(0);
@@ -44,7 +51,7 @@ export function addSlideshow(label, opts) {
   paint();
   const src = {
     label: label || 'Slideshow', type: 'slideshow', el: c, stream: null,
-    api: { addFiles, next, prev, show, startAuto, stopAuto, paint,
+    api: { addFiles, next, prev, show, remove, startAuto, stopAuto, paint,
            count: () => st.images.length, current: () => st.idx, urls: () => st.urls.slice() }
   };
   return src;

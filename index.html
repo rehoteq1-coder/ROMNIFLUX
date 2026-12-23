@@ -268,6 +268,8 @@
       </div>
       <button id="bible-edit" style="margin-top:6px">Edit this page</button>
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-bible" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="bible-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
@@ -317,6 +319,8 @@
       <button id="msg-add" style="margin-top:6px">Put on board</button>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="msg-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-msg" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
       <select id="msg-font" style="width:100%">
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
@@ -404,6 +408,9 @@
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
         <select id="lt-font" style="flex:1" title="Font"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="bg-lower" style="flex:1" title="Plate design"></select>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
         <button id="lt-show" style="flex:1">Show on air</button>
@@ -584,6 +591,7 @@
       <option value="LIVE NOW">News ticker label: LIVE NOW</option>
       <option value="NOW STREAMING">News ticker label: NOW STREAMING</option>
     </select>
+    <select id="bg-ticker" style="margin-top:6px;"></select>
     <div class="muted" style="font-size:11px; margin-top:4px;">The bars stack on air: the channel name runs across the top; the website bar, greetings strip and ticker pile up from the bottom. Titles, logo and captions lift above them.</div>
     <div class="panel-h" id="cap-panel-h" style="margin-top:14px;" data-page="caps">Captions (AI live)</div>
     <div id="cap-panel">
@@ -726,7 +734,8 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=78"></script>
+<script src="src/engine/backdrops.js?v=1"></script>
+<script type="module" src="src/main.js?v=79"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

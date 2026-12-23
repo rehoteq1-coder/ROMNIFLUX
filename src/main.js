@@ -6,7 +6,7 @@ import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { addSlideshow } from './engine/slideshow.js?v=2';
+import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 10:15 PM WAT · v86 · new Remote desk: a tab or phone pairs by code and drives the show while this PC keeps the mixing and the stream. It watches program and preview and sends take, prv, pgm, over, mute, rotate, pause and slide moves';
+const BUILD = 'Dec 23 2026 11:50 PM WAT · v87 · board backdrops: a design dropdown for the Bible board, the special message board, the info ticker and the lower third, nine built-in looks plus the season look; the Slides page gained a delete button on every photo tile';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -387,10 +387,13 @@ function renderSlides() {
   const strip = $('slides-strip'); if (!strip) return;
   if (!slides || !slides.api.count()) { strip.innerHTML = '<div class="muted" style="font-size:11px;">No photos yet. Add photos and they appear here as slide tiles.</div>'; return; }
   const cur = slides.api.current();
-  strip.innerHTML = slides.api.urls().map((u, i) => `<img src="${u}" data-slide="${i}" style="width:84px; height:48px; object-fit:cover; border:2px solid ${i === cur ? '#f5c542' : '#1e293b'}; border-radius:4px; cursor:pointer;" title="Slide ${i + 1}"/>`).join('');
+  strip.innerHTML = slides.api.urls().map((u, i) => `<span style="position:relative; display:inline-block; margin:0 6px 6px 0;"><img src="${u}" data-slide="${i}" style="width:84px; height:48px; object-fit:cover; border:2px solid ${i === cur ? '#f5c542' : '#1e293b'}; border-radius:4px; cursor:pointer; display:block;" title="Slide ${i + 1}"/><button data-delslide="${i}" title="Remove this photo" style="position:absolute; top:-7px; right:-7px; width:18px; height:18px; padding:0; font-size:10px; line-height:15px; border-radius:50%; background:#7f1d1d; color:#fff; border:1px solid #b91c1c; cursor:pointer;">&times;</button></span>`).join('');
 }
 $('slides-strip').addEventListener('click', (e) => {
-  const img = e.target.closest('img[data-slide]'); if (!img || !slides) return;
+  if (!slides) return;
+  const del = e.target.closest('[data-delslide]');
+  if (del) { slides.api.remove(Number(del.dataset.delslide)); log('photo removed, ' + slides.api.count() + ' left'); return; }
+  const img = e.target.closest('img[data-slide]'); if (!img) return;
   slides.api.show(Number(img.dataset.slide)); renderSlides();
 });
 $('slides-prev').onclick = () => { if (!slides) return; slides.api.prev(); renderSlides(); };
@@ -880,6 +883,21 @@ function newsLoad() {
 });
 function newsBoot() { newsLoad(); applyNews(); }
 
+/* Board backdrops (v87): a design dropdown for each on-air surface.
+   Season look (auto) keeps the calendar dressing; a named look takes
+   over that surface only. */
+function bgBoot() {
+  if (!window.Backdrops) return;
+  const opts = [['auto', 'Season look (auto)']].concat(Backdrops.list().map((s) => [s.id, s.name]));
+  const slots = [['bg-bible', 'bible', 'Bible board'], ['bg-msg', 'msg', 'message board'], ['bg-ticker', 'ticker', 'info ticker'], ['bg-lower', 'lower', 'lower third']];
+  for (const [id, slot, label] of slots) {
+    const el = $(id); if (!el) continue;
+    el.innerHTML = opts.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    el.value = Backdrops.get(slot) || 'auto';
+    el.onchange = () => { Backdrops.set(slot, el.value); repaintBoards(); studio.comp.render(); log('design: ' + label + ' now ' + el.selectedOptions[0].text); };
+  }
+}
+
 /* Season look: the whole app and everything on air dresses for the season
    (Yuletide, New Year, Easter). Auto follows the calendar; the header picker
    pins any look. Boards, ticker, title bar and the studio chrome all follow. */
@@ -1009,6 +1027,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
   try { newsBoot(); } catch (e) { try { log('channel bars: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
+  try { bgBoot(); } catch (e) { try { log('backdrops: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
   try {
     const mon = JSON.parse(lsGet(MONITOR_KEY) || 'null');
     if ($('monitor-mode')) $('monitor-mode').value = mon && mon.on ? 'on' : 'off';
