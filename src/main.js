@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=14';
+import { Compositor } from './engine/compositor.js?v=15';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
@@ -9,10 +9,10 @@ import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/
 import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
-import { BibleBoard } from './engine/bibleboard.js?v=11';
-import { MessageBoard } from './engine/messageboard.js?v=5';
+import { BibleBoard } from './engine/bibleboard.js?v=12';
+import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
-import { LowerThirdBoard } from './engine/third.js?v=2';
+import { LowerThirdBoard } from './engine/third.js?v=3';
 import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
 import { RemoteHub } from './net/remote.js?v=1';
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 11:50 PM WAT · v87 · board backdrops: a design dropdown for the Bible board, the special message board, the info ticker and the lower third, nine built-in looks plus the season look; the Slides page gained a delete button on every photo tile';
+const BUILD = 'Dec 23 2026 11:55 PM WAT · v88 · cache-bust: the v87 board design hooks now load fresh on every visit (engine imports version-bumped). Board backdrops and the Slides delete button unchanged';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
