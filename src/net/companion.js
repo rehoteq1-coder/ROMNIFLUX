@@ -93,10 +93,9 @@ export class CompanionHub {
         clearTimeout(prev.discTimer);
         try { prev.pc.close(); } catch (e) {}
         this.peers.delete(code);
-        // v89: clear this session's ICE piles so the fresh connection never
-        // replays every stale candidate from every earlier attempt
-        base.child('companion_ice').remove().catch(() => {});
-        base.child('studio_ice').remove().catch(() => {});
+        // v91: the phone wipes both ICE piles itself at pair start, so the
+        // studio wipes nothing (its own wipe deleted already-gathered
+        // candidates from the offer-to-answer gap)
       }
       const pc = new RTCPeerConnection(ICE);
       const entry = { pc, oid: offer.oid || null, orient: offer.orient || '', started: false, mix: null };

@@ -85,6 +85,13 @@ async function pair() {
   cleanup();
   const oid = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const base = db.ref('omniflux/sessions/' + code);
+  // v91: a fresh pairing wipes both ICE piles first (same as the phone flow):
+  // nothing stale ever replays into the new connection, and every candidate
+  // pushed after this belongs to this attempt
+  await Promise.all([
+    base.child('remote_ice').remove(),
+    base.child('studio_ice_r').remove()
+  ]).catch(() => {});
   $('link').textContent = 'reaching the studio…';
   $('link').style.color = '';
   pc = new RTCPeerConnection(ICE);
