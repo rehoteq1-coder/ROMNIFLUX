@@ -98,8 +98,18 @@ export class RemoteHub {
     })();
   }
   connected() { return !!(this.dc && this.dc.readyState === 'open'); }
-  send(obj) { if (this.connected()) { try { this.dc.send(JSON.stringify(obj)); } catch (e) {} } }
+  send(obj) {
+    if (!this.connected()) return;
+    // v90: a stalled link must not bank megabytes of unsent pictures
+    if (this.dc.bufferedAmount > 4 * 1024 * 1024) return;
+    try { this.dc.send(JSON.stringify(obj)); } catch (e) {}
+  }
   _teardown() {
+    // v90: every teardown must also drop its Firebase listeners; one left
+    // behind holds the whole old connection in memory and they pile up on
+    // every re-pair until the studio runs out
+    this.unsub.forEach(f => { try { f(); } catch (e) {} });
+    this.unsub = [];
     if (this.dc) { try { this.dc.close(); } catch (e) {} }
     if (this.pc) { try { this.pc.close(); } catch (e) {} }
     this.dc = null; this.pc = null;

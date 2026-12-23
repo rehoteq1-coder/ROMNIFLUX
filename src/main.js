@@ -15,7 +15,7 @@ import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=3';
 import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=3';
-import { RemoteHub } from './net/remote.js?v=2';
+import { RemoteHub } from './net/remote.js?v=3';
 import { DisplayFeed } from './net/display.js?v=7';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 24 2026 12:40 AM WAT · v89 · reconnect fix: tab and phone re-pairing now wipes the sessions old ICE pile so every fresh connection starts clean, and the tab picture feed is lighter (2s, smaller jpeg). Board backdrops and Slides delete unchanged';
+const BUILD = 'Dec 24 2026 12:45 AM WAT · v90 · memory fix: the studio now fully releases every old remote-desk connection on re-pair (the low-memory crash), and a stalled tab link can no longer bank unsent pictures';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
