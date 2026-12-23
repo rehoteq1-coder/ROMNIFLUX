@@ -15,6 +15,7 @@ import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=2';
 import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=2';
+import { RemoteHub } from './net/remote.js?v=1';
 import { DisplayFeed } from './net/display.js?v=7';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
@@ -26,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 10:00 PM WAT · v85 · new Slides page: a photo slideshow you can put on air with prev, next and an auto-advance dropdown, plus Fill, Zoom and ROT on its row; slide tiles highlight as the show moves';
+const BUILD = 'Dec 23 2026 10:15 PM WAT · v86 · new Remote desk: a tab or phone pairs by code and drives the show while this PC keeps the mixing and the stream. It watches program and preview and sends take, prv, pgm, over, mute, rotate, pause and slide moves';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -143,6 +144,17 @@ async function boot() {
       } catch (e) {}
     }
     $('companion-url').textContent = url;
+  })();
+  /* the remote desk QR points the tab at this same app */
+  (async () => {
+    let rurl = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}remote.html`;
+    if (LOCAL_MODE) {
+      try {
+        const j = await (await fetch('/lanips')).json();
+        if (j.ips && j.ips.length) rurl = `https://${j.ips[0]}:8443/remote.html`;
+      } catch (e) {}
+    }
+    $('remote-url').textContent = rurl;
   })();
   await refreshCameras();
   fillColorPalette();
@@ -551,6 +563,82 @@ try {
     studio.companions.openSession(sv.code).then(() => showSlotCode(s, sv.code)).catch(() => {});
   });
 } catch (e) {}
+
+
+/* Remote desk (v86): a tab or phone pairs by code and drives the show while
+   this PC keeps carrying the mixing and the stream. The remote watches the
+   program and preview pictures and sends take, prv, pgm, over, mute, rotate,
+   pause and slide moves over one control link. Firebase pairs it, exactly the
+   way the camera phones pair. */
+studio.remote = new RemoteHub({
+  onCmd: applyRemoteCmd,
+  onStatus: (t) => log('remote: ' + t),
+  onLink: (s) => { const el = $('remote-status'); if (el) el.textContent = s === 'connected' ? 'tab connected' : (s === 'closed' ? 'tab closed' : 'tab: ' + s); }
+});
+const REMOTE_KEY = 'romniflux.remoteCode';
+function remoteUrl(code) { return `${$('remote-url').textContent}?code=${code}`; }
+function drawRemoteDesk(code) {
+  $('remote-code').textContent = code.split('').join(' ');
+  const qr = $('remote-qr'); qr.style.display = 'inline-block';
+  drawQr(qr, remoteUrl(code));
+  $('remote-url-line').textContent = remoteUrl(code);
+}
+async function remoteDeskOpen() {
+  try {
+    const code = studio.remote.newCode();
+    await studio.remote.openSession(code);
+    drawRemoteDesk(code);
+    lsSet(REMOTE_KEY, code);
+    log('remote desk ready on code ' + code);
+  } catch (e) {
+    log('remote pairing failed: ' + e.message);
+    $('remote-status').textContent = 'pairing failed: ' + e.message;
+  }
+}
+async function remoteDeskClose() {
+  try { const code = ($('remote-code').textContent || '').split(' ').join(''); if (code && code.length === 6) await studio.remote.closeSession(code); } catch (e) {}
+  $('remote-code').textContent = '— — — — — —';
+  $('remote-qr').style.display = 'none';
+  $('remote-url-line').textContent = '';
+  $('remote-status').textContent = '';
+  try { localStorage.removeItem(REMOTE_KEY); } catch (e) {}
+  log('remote desk closed');
+}
+$('remote-open').onclick = remoteDeskOpen;
+$('remote-close').onclick = remoteDeskClose;
+/* restore the saved code so a refresh keeps the tab the operator already joined */
+(async () => {
+  try {
+    const rc = lsGet(REMOTE_KEY);
+    if (rc && rc.length === 6) { await studio.remote.openSession(rc); drawRemoteDesk(rc); }
+  } catch (e) {}
+})();
+function applyRemoteCmd(m) {
+  const id = m.id;
+  if (m.cmd === 'take') { studio.comp.take(); renderSources(); log('TAKE (remote)'); }
+  else if (m.cmd === 'prv' && id) { studio.comp.setPreview(id); renderSources(); }
+  else if (m.cmd === 'pgm' && id) { takeToProgram(id); log('PGM (remote): ' + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'over' && id) { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off (remote)' : 'overlay (remote): ' + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'mute' && id) { const mm = !studio.audio.isMuted(id); studio.audio.setMuted(id, mm); renderSources(); log((mm ? 'muted (remote): ' : 'unmuted (remote): ') + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'rot' && id) { studio.comp.rotate(id); }
+  else if (m.cmd === 'pause' && id) { const en = studio.comp.sources.get(id); const v = en && en.el; if (v && v.tagName === 'VIDEO') { if (v.paused) { v.play(); log('playing (remote): ' + en.label); } else { v.pause(); log('paused (remote): ' + en.label); } renderSources(); } }
+  else if (m.cmd === 'slides') { try { if (slides && slides.api) { if (m.dir === 'next') slides.api.next(); else slides.api.prev(); } } catch (e) {} }
+}
+/* state + picture push for the remote desk: one small update every second */
+setInterval(() => {
+  if (!studio.remote || !studio.remote.connected()) return;
+  try {
+    const st = studio.comp.state();
+    const sources = st.sources.map(s => ({ id: s.id, label: s.label, type: s.type, muted: studio.audio.isMuted(s.id) }));
+    studio.remote.send({ kind: 'state', sources, program: st.program, preview: st.preview, pgmJpeg: snapJpeg(studio.comp.canvas), prvJpeg: studio.comp.previewCanvas ? snapJpeg(studio.comp.previewCanvas) : null });
+  } catch (e) {}
+}, 1000);
+function snapJpeg(srcCanvas) {
+  const c = document.createElement('canvas'); c.width = 480; c.height = 270;
+  const g = c.getContext('2d');
+  try { g.drawImage(srcCanvas, 0, 0, 480, 270); } catch (e) { return null; }
+  try { return c.toDataURL('image/jpeg', 0.5); } catch (e) { return null; }
+}
 
 /* A phone that paired onto a code no camera slot here listens on: surface it
    and adopt it with one click, instead of the phone hanging on "Reaching the

@@ -1,0 +1,116 @@
+/* ROMNIFLUX v3 — Remote desk (studio side), v86.
+   A tab or phone pairs by code the same way a camera phone does, but the link
+   carries control instead of camera media: the studio pushes state and picture
+   snapshots out, the remote sends commands back. Firebase RTDB pairs, WebRTC
+   carries the link, and the children stay separate from the camera pairing
+   (remote_offer / studio_answer_r / remote_ice / studio_ice_r) so a camera and
+   a remote can even share one session code without touching each other. */
+const FB_CONFIG = {
+  apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU',
+  authDomain: 'romniflux.firebaseapp.com',
+  databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'romniflux',
+  storageBucket: 'romniflux.firebasestorage.app'
+};
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+
+export class RemoteHub {
+  constructor(hooks = {}) {
+    this.onCmd = hooks.onCmd || (() => {});
+    this.onStatus = hooks.onStatus || (() => {});
+    this.onLink = hooks.onLink || (() => {});
+    this.db = null; this.codes = new Set();
+    this.code = null; this.pc = null; this.dc = null; this.oid = null;
+    this.unsub = [];
+  }
+  async init() {
+    if (this.db) return;
+    if (!window.firebase) {
+      await Promise.all([
+        'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
+        'https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js'
+      ].map(u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); })));
+    }
+    if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+    this.db = firebase.database();
+  }
+  newCode() {
+    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let code;
+    do { code = [...Array(6)].map(() => abc[Math.floor(Math.random() * abc.length)]).join(''); }
+    while (this.codes.has(code));
+    this.codes.add(code);
+    return code;
+  }
+  async openSession(code) {
+    await this.init();
+    this.code = code;
+    this.unsub.forEach(f => { try { f(); } catch (e) {} }); this.unsub = [];
+    const base = this.db.ref('omniflux/sessions/' + code);
+    const offerRef = base.child('remote_offer');
+    const cb = offerRef.on('value', snap => { this._answer(snap.val()); });
+    this.unsub.push(() => offerRef.off('value', cb));
+    this.onStatus('waiting for the remote on code ' + code);
+    return code;
+  }
+  _answer(offer) {
+    if (!offer || !offer.sdp) return;
+    if (offer.oid && this.oid === offer.oid) return;   /* same pairing attempt */
+    this._teardown();
+    this.oid = offer.oid || null;
+    const code = this.code;
+    const base = this.db.ref('omniflux/sessions/' + code);
+    const pc = new RTCPeerConnection(ICE);
+    this.pc = pc;
+    this.onStatus('remote joining…');
+    pc.ondatachannel = e => {
+      this.dc = e.channel;
+      this.dc.onopen = () => { this.onStatus('remote desk connected on ' + code); this.onLink('connected'); };
+      this.dc.onclose = () => { this.onStatus('remote desk link closed'); this.onLink('closed'); };
+      this.dc.onmessage = ev => {
+        try { const m = JSON.parse(ev.data); if (m && m.cmd) this.onCmd(m); } catch (err) {}
+      };
+    };
+    pc.onicecandidate = ev => { if (ev.candidate) base.child('studio_ice_r').push(ev.candidate.toJSON()).catch(() => {}); };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected') this.onStatus('remote desk ' + code + ': connected');
+      if (s === 'failed') this.onStatus('remote desk ' + code + ': failed, rejoin from the tab');
+    };
+    const iceRef = base.child('remote_ice');
+    const iceCb = iceRef.on('child_added', snap => {
+      const c = snap.val();
+      if (c && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+    });
+    this.unsub.push(() => iceRef.off('child_added', iceCb));
+    (async () => {
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription({ type: offer.type, sdp: offer.sdp }));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await base.child('studio_answer_r').set({ type: answer.type, sdp: answer.sdp, oid: this.oid });
+        this.onStatus('remote desk ' + code + ': answer sent, connecting…');
+      } catch (e) { this.onStatus('remote pairing failed: ' + e.message); }
+    })();
+  }
+  connected() { return !!(this.dc && this.dc.readyState === 'open'); }
+  send(obj) { if (this.connected()) { try { this.dc.send(JSON.stringify(obj)); } catch (e) {} } }
+  _teardown() {
+    if (this.dc) { try { this.dc.close(); } catch (e) {} }
+    if (this.pc) { try { this.pc.close(); } catch (e) {} }
+    this.dc = null; this.pc = null;
+  }
+  async closeSession(code) {
+    this.unsub.forEach(f => { try { f(); } catch (e) {} }); this.unsub = [];
+    this._teardown();
+    this.oid = null; this.code = null;
+    this.codes.delete(code);
+    if (this.db) {
+      const base = this.db.ref('omniflux/sessions/' + code);
+      base.child('remote_offer').remove().catch(() => {});
+      base.child('studio_answer_r').remove().catch(() => {});
+      base.child('remote_ice').remove().catch(() => {});
+      base.child('studio_ice_r').remove().catch(() => {});
+    }
+  }
+}

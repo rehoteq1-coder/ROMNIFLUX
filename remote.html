@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ROMNIFLUX Remote</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root { color-scheme: dark; }
+body { margin:0; background:#0b0f1d; color:#e2e8f0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; padding:12px; max-width:760px; margin-left:auto; margin-right:auto; }
+button { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:14px; font-weight:600; }
+button:active { background:#334155; }
+.muted { color:#94a3b8; font-size:12px; }
+input { background:#0d1020; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-size:22px; letter-spacing:6px; text-transform:uppercase; width:190px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="join">
+  <div style="font-weight:800; font-size:18px; color:#7dd3fc;">ROMNIFLUX Remote</div>
+  <div class="muted" style="margin-top:4px;">Type the code shown in the studio left column under Remote control, then join.</div>
+  <div style="margin-top:12px;"><input id="code" maxlength="6" autocomplete="off" placeholder="CODE"></div>
+  <div style="margin-top:12px;"><button id="joinbtn" style="font-size:16px; padding:12px 18px;">Join the studio</button></div>
+  <div id="jstatus" class="muted" style="margin-top:10px;"></div>
+</div>
+<div id="desk" style="display:none;">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div style="font-weight:800; color:#7dd3fc;">ROMNIFLUX Remote</div>
+    <div id="link" class="muted">connecting…</div>
+  </div>
+  <div style="margin-top:10px; font-size:11px; color:#94a3b8;">PROGRAM</div>
+  <img id="pgm" style="width:100%; border-radius:8px; background:#000; display:block;" alt="program picture">
+  <div style="display:flex; gap:8px; margin-top:8px; align-items:stretch;">
+    <div style="flex:1;">
+      <div style="font-size:11px; color:#94a3b8;">PREVIEW</div>
+      <img id="prv" style="width:100%; border-radius:8px; background:#000; display:block;" alt="preview picture">
+    </div>
+    <button id="take" style="font-size:16px; padding:0 22px;">TAKE</button>
+  </div>
+  <div id="srcs" style="margin-top:10px;"></div>
+  <div style="display:flex; gap:8px; margin-top:10px;">
+    <button id="sprev" style="flex:1;">Prev slide</button>
+    <button id="snext" style="flex:1;">Next slide</button>
+  </div>
+  <div class="muted" style="margin-top:8px;">Leave this page open while you drive the show.</div>
+</div>
+<script>
+const FB_CONFIG = { apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU', authDomain: 'romniflux.firebaseapp.com', databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'romniflux', storageBucket: 'romniflux.firebasestorage.app' };
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null;
+const $ = id => document.getElementById(id);
+
+function loadSdk() {
+  if (window.firebase) return Promise.resolve();
+  return Promise.all([
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js'
+  ].map(u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); })));
+}
+function send(obj) { if (dc && dc.readyState === 'open') { try { dc.send(JSON.stringify(obj)); } catch (e) {} } }
+
+$('take').onclick = () => send({ cmd: 'take' });
+$('sprev').onclick = () => send({ cmd: 'slides', dir: 'prev' });
+$('snext').onclick = () => send({ cmd: 'slides', dir: 'next' });
+
+$('joinbtn').onclick = async () => {
+  const c = $('code').value.trim().toUpperCase();
+  if (c.length !== 6) { $('jstatus').textContent = 'the code has 6 characters'; return; }
+  $('joinbtn').disabled = true;
+  try {
+    await loadSdk();
+    if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+    db = firebase.database();
+    code = c;
+    wantOn = true;
+    await pair();
+    $('join').style.display = 'none';
+    $('desk').style.display = '';
+  } catch (e) {
+    $('jstatus').textContent = 'join failed: ' + e.message;
+    $('joinbtn').disabled = false;
+  }
+};
+
+async function pair() {
+  cleanup();
+  const oid = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const base = db.ref('omniflux/sessions/' + code);
+  $('link').textContent = 'reaching the studio…';
+  $('link').style.color = '';
+  pc = new RTCPeerConnection(ICE);
+  dc = pc.createDataChannel('ctrl');
+  dc.onopen = () => { $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
+  dc.onclose = () => { $('link').textContent = 'link closed'; scheduleRetry(); };
+  dc.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) {} };
+  pc.onicecandidate = e => { if (e.candidate) base.child('remote_ice').push(e.candidate.toJSON()).catch(() => {}); };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === 'connected') return;
+    if (s === 'failed' || s === 'disconnected' || s === 'closed') { $('link').textContent = 'reconnecting…'; scheduleRetry(); }
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await base.child('remote_offer').set({ type: offer.type, sdp: offer.sdp, oid: oid, device: 'Remote tab' });
+  const ansRef = base.child('studio_answer_r');
+  const cb = ansRef.on('value', snap => {
+    const a = snap.val();
+    if (a && a.oid === oid && a.sdp && pc && !pc.remoteDescription) {
+      pc.setRemoteDescription(new RTCSessionDescription({ type: a.type, sdp: a.sdp })).catch(() => {});
+    }
+  });
+  unsub.push(() => ansRef.off('value', cb));
+  const iceRef = base.child('studio_ice_r');
+  const cb2 = iceRef.on('child_added', snap => {
+    const c = snap.val();
+    if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
+  });
+  unsub.push(() => iceRef.off('child_added', cb2));
+}
+function scheduleRetry() {
+  if (!wantOn || retryTimer) return;
+  retryTimer = setTimeout(() => { retryTimer = null; if (wantOn) pair().catch(() => scheduleRetry()); }, 2500);
+}
+function cleanup() {
+  unsub.forEach(f => { try { f(); } catch (e) {} }); unsub = [];
+  if (dc) { try { dc.close(); } catch (e) {} }
+  if (pc) { try { pc.close(); } catch (e) {} }
+  dc = null; pc = null;
+}
+
+function row(s) {
+  const d = document.createElement('div');
+  d.style.cssText = 'display:flex; align-items:center; gap:6px; border:1px solid #1e293b; border-radius:8px; padding:8px; margin-top:6px;';
+  const name = document.createElement('div');
+  name.style.cssText = 'flex:1; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+  name.textContent = s.label;
+  d.appendChild(name);
+  [['PGM', 'pgm'], ['PRV', 'prv'], ['OVER', 'over'], ['M', 'mute'], ['ROT', 'rot'], ['PAUSE', 'pause']].forEach(p => {
+    const txt = p[0], act = p[1];
+    if (act === 'pause' && s.type !== 'file' && s.type !== 'media') return;
+    const b = document.createElement('button');
+    b.textContent = txt;
+    b.style.cssText = 'padding:8px 10px; font-size:12px;';
+    if (act === 'mute' && s.muted) b.style.background = '#7f1d1d';
+    b.onclick = () => send({ cmd: act, id: s.id });
+    d.appendChild(b);
+  });
+  return d;
+}
+
+function onMsg(m) {
+  if (!m || m.kind !== 'state') return;
+  if (m.pgmJpeg) $('pgm').src = m.pgmJpeg;
+  if (m.prvJpeg) $('prv').src = m.prvJpeg;
+  const box = $('srcs'); box.textContent = '';
+  (m.sources || []).forEach(s => box.appendChild(row(s)));
+  if (!(m.sources || []).length) {
+    const d = document.createElement('div');
+    d.className = 'muted'; d.style.marginTop = '6px';
+    d.textContent = 'no sources yet — add cameras, media or slides at the studio';
+    box.appendChild(d);
+  }
+}
+</script>
+</body>
+</html>
