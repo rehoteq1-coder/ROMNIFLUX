@@ -230,7 +230,7 @@ function renderSources() {
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
-        ${(s.type === 'file' || s.type === 'media') ? `<button data-act="pause" data-id="${s.id}" title="Freeze or resume this video">${(studio.comp.sources.get(s.id) &amp;&amp; studio.comp.sources.get(s.id).el &amp;&amp; studio.comp.sources.get(s.id).el.paused) ? 'PLAY' : 'PAUSE'}</button><button data-act="rot" data-id="${s.id}" title="Turn the picture upright when it sits wrong on the program">ROT</button>` : ''}
+        ${(s.type === 'file' || s.type === 'media') ? `<button data-act="pause" data-id="${s.id}" title="Freeze or resume this video">${(studio.comp.sources.get(s.id) && studio.comp.sources.get(s.id).el && studio.comp.sources.get(s.id).el.paused) ? 'PLAY' : 'PAUSE'}</button><button data-act="rot" data-id="${s.id}" title="Turn the picture upright when it sits wrong on the program">ROT</button>` : ''}
         <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
