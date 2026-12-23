@@ -6,7 +6,7 @@ import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
-import { addSlideshow } from './engine/slideshow.js?v=1';
+import { addSlideshow } from './engine/slideshow.js?v=2';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
@@ -26,7 +26,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 10:00 PM WAT · v85 · new Slides page: a photo slideshow you can put on air with prev, next and an auto-advance dropdown, plus Fill, Zoom and ROT on its row';
+const BUILD = 'Dec 23 2026 10:00 PM WAT · v85 · new Slides page: a photo slideshow you can put on air with prev, next and an auto-advance dropdown, plus Fill, Zoom and ROT on its row; slide tiles highlight as the show moves';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -359,7 +359,7 @@ $('add-file').onchange = async e => { const f = e.target.files[0]; if (f) { try 
 let slides = null;
 function ensureSlides() {
   if (slides) return slides;
-  slides = addSlideshow('Slideshow');
+  slides = addSlideshow('Slideshow', { onChange: () => renderSlides() });
   slides.srcId = addSourceStream(slides);
   return slides;
 }

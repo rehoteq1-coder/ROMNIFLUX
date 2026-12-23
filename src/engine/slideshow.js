@@ -2,10 +2,10 @@
    One source that holds a list of photos and paints the current one onto a
    canvas the compositor already knows how to draw, so the show goes on air
    like any camera. Photos paint fit-inside on a dark backdrop. */
-export function addSlideshow(label) {
+export function addSlideshow(label, opts) {
   const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
   const g = c.getContext('2d');
-  const st = { images: [], urls: [], idx: 0, timer: null };
+  const st = { images: [], urls: [], idx: 0, timer: null, onChange: (opts && opts.onChange) || null };
 
   function paint() {
     g.fillStyle = '#0e1226'; g.fillRect(0, 0, c.width, c.height);
@@ -24,7 +24,7 @@ export function addSlideshow(label) {
     stopAuto(); st.seconds = sec;
     if (sec > 0) st.timer = setInterval(() => { if (st.images.length > 1) next(); }, sec * 1000);
   }
-  function show(i) { if (!st.images.length) return; st.idx = (i + st.images.length) % st.images.length; paint(); }
+  function show(i) { if (!st.images.length) return; st.idx = (i + st.images.length) % st.images.length; paint(); if (st.onChange) st.onChange(); }
   function next() { show(st.idx + 1); }
   function prev() { show(st.idx - 1); }
   function addFiles(files) {
