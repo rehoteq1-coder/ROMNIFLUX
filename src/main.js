@@ -6,6 +6,7 @@ import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
+import { addSlideshow } from './engine/slideshow.js?v=1';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=11';
@@ -25,7 +26,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 9:45 PM WAT · v84 · fill and zoom fixed: the frame dropdown now remembers its choice after every re-render, manual zoom recentres and takes over from auto-frame';
+const BUILD = 'Dec 23 2026 10:00 PM WAT · v85 · new Slides page: a photo slideshow you can put on air with prev, next and an auto-advance dropdown, plus Fill, Zoom and ROT on its row';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -225,12 +226,13 @@ function renderSources() {
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
-        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
+        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file' || s.type === 'slideshow') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
         ${(s.type === 'file' || s.type === 'media') ? `<button data-act="pause" data-id="${s.id}" title="Freeze or resume this video">${(studio.comp.sources.get(s.id) && studio.comp.sources.get(s.id).el && studio.comp.sources.get(s.id).el.paused) ? 'PLAY' : 'PAUSE'}</button><button data-act="rot" data-id="${s.id}" title="Turn the picture upright when it sits wrong on the program">ROT</button>` : ''}
+        ${s.type === 'slideshow' ? `<button data-act="rot" data-id="${s.id}" title="Turn the picture upright">ROT</button>` : ''}
         <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
@@ -349,6 +351,41 @@ $('source-list').addEventListener('click', e => {
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
 $('add-screen').onclick = async () => { try { addSourceStream(await addDesktop()); } catch (e) { log('screen share failed: ' + e.message); } };
 $('add-file').onchange = async e => { const f = e.target.files[0]; if (f) { try { addSourceStream(await addFile(f.name, f)); } catch (err) { log('media failed: ' + err.message); } } };
+
+/* Slides page (v85): a photo slideshow and other presentations as one source.
+   Photos paint onto a canvas the compositor draws like any screen; PREV and
+   NEXT move the show, the dropdown auto-advances it, and the source row
+   carries Fill, Zoom and ROT like any camera. */
+let slides = null;
+function ensureSlides() {
+  if (slides) return slides;
+  slides = addSlideshow('Slideshow');
+  slides.srcId = addSourceStream(slides);
+  return slides;
+}
+$('slides-add').onclick = () => $('slides-file').click();
+$('slides-file').onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const n = await ensureSlides().api.addFiles(files);
+  renderSlides(); log('photos on the show: ' + n);
+  studio.comp.setPreview(slides.srcId);
+};
+function renderSlides() {
+  const strip = $('slides-strip'); if (!strip) return;
+  if (!slides || !slides.api.count()) { strip.innerHTML = '<div class="muted" style="font-size:11px;">No photos yet. Add photos and they appear here as slide tiles.</div>'; return; }
+  const cur = slides.api.current();
+  strip.innerHTML = slides.api.urls().map((u, i) => `<img src="${u}" data-slide="${i}" style="width:84px; height:48px; object-fit:cover; border:2px solid ${i === cur ? '#f5c542' : '#1e293b'}; border-radius:4px; cursor:pointer;" title="Slide ${i + 1}"/>`).join('');
+}
+$('slides-strip').addEventListener('click', (e) => {
+  const img = e.target.closest('img[data-slide]'); if (!img || !slides) return;
+  slides.api.show(Number(img.dataset.slide)); renderSlides();
+});
+$('slides-prev').onclick = () => { if (!slides) return; slides.api.prev(); renderSlides(); };
+$('slides-next').onclick = () => { if (!slides) return; slides.api.next(); renderSlides(); };
+$('slides-onair').onclick = () => { if (!slides) return; takeToProgram(slides.srcId); };
+$('slides-auto').onchange = (e) => { if (!slides) return; slides.api.startAuto(Number(e.target.value)); log('slide show: ' + (Number(e.target.value) ? 'every ' + e.target.value + ' seconds' : 'manual')); };
+renderSlides();
 
 /* Transitions */
 $('trans-style').onchange = e => studio.comp.setTransitionMode(e.target.value, Number($('trans-dur').value));
@@ -1099,6 +1136,7 @@ const PAGES = [
   { id: 'onair', label: 'On air' },
   { id: 'cams', label: 'Cameras' },
   { id: 'caps', label: 'Captions' },
+  { id: 'slides', label: 'Slides' },
   { id: 'stream', label: 'Stream' },
   { id: 'studio', label: 'Studio' }
 ];
