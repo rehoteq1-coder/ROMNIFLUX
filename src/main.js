@@ -21,13 +21,13 @@ import { DisplayFeed } from './net/display.js?v=7';
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
 const LOCAL_MODE = location.protocol === 'http:';
-import { WhipPublisher } from './net/whip.js';
+import { WhipPublisher } from './net/whip.js?v=2';
 
 const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 24 2026 12:55 AM WAT · v91 · pairing fix: the tab clears the old handshake pile itself at every pairing, exactly like the phone flow, so the studio never deletes candidates the tab already sent (the hanging connecting fix). Memory release fix from v90 kept';
+const BUILD = 'Dec 24 2026 10:00 PM WAT · v92 · network guard: while ON AIR the stream heals itself after a drop (retry ladder, keeps trying until the link returns) and eases the picture down a step when the link struggles, back up when it clears (dropdown on the Broadcast panel, Auto recommended). v91 pairing fix and v90 memory fix kept';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -1369,6 +1369,8 @@ $('dest-list').addEventListener('click', e => {
 });
 $('stream-quality').value = lsGet('romniflux.streamQ') || 'high';
 $('stream-quality').onchange = e => lsSet('romniflux.streamQ', e.target.value);
+$('net-guard').value = lsGet('romniflux.netguard') || 'auto';
+$('net-guard').onchange = e => lsSet('romniflux.netguard', e.target.value);
 $('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
 $('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
 $('relay-pack').onclick = () => {
@@ -1395,7 +1397,7 @@ $('go-live').onclick = async () => {
   if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
   try {
     await studio.audio.init();
-    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim(), quality: lsGet('romniflux.streamQ') || 'high' });
+    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim(), quality: lsGet('romniflux.streamQ') || 'high', guard: (lsGet('romniflux.netguard') || 'auto') !== 'off' });
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
 };
@@ -1412,7 +1414,7 @@ try {
     return clean;
   })();
   renderDests();
-  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
+  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); }, onNote: m => log(m) });
 } catch (e) {
   log('broadcast panel failed: ' + e.message);
   studio.live = { active: false, start: async () => { throw new Error('broadcast panel failed to load'); }, stop() {} };
