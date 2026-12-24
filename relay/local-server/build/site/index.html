@@ -268,6 +268,8 @@
       </div>
       <button id="bible-edit" style="margin-top:6px">Edit this page</button>
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-bible" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="bible-lock" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
@@ -317,6 +319,8 @@
       <button id="msg-add" style="margin-top:6px">Put on board</button>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="msg-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-msg" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
       <select id="msg-font" style="width:100%">
         <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
@@ -406,6 +410,9 @@
         <select id="lt-font" style="flex:1" title="Font"></select>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="bg-lower" style="flex:1" title="Plate design"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
         <button id="lt-show" style="flex:1">Show on air</button>
         <button id="lt-hide" style="flex:1">Hide</button>
       </div>
@@ -436,6 +443,16 @@
     <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
     <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=… (scan the QR or type the code)</div>
     <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
+    <div class="panel-h" id="remote-panel-h">Remote control (tab)</div>
+    <div>
+      <div style="display:flex; gap:6px;"><button id="remote-open">Open the remote desk</button><button id="remote-close">Close</button></div>
+      <div style="margin-top:6px;"><span class="code-big" id="remote-code">— — — — — —</span> <span id="remote-status" class="muted" style="font-size:11px;"></span></div>
+      <canvas id="remote-qr" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
+      <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" id="remote-url-line"></div>
+      <div class="muted" style="font-size:12px; margin-top:4px;">Tab opens: <span id="remote-url"></span>?code=… (scan the QR or type the code)</div>
+      <div class="muted" style="font-size:11px; margin-top:2px;">The tab watches the show and drives it; this PC keeps the mixing and the stream.</div>
+    </div>
+
     <div class="panel-h">System log</div>
     <div id="log"></div>
   </div>
@@ -513,6 +530,13 @@
         <option value="light">Light: weak internet, 1.2 Mbps</option>
       </select>
     </div>
+    <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+      <label for="net-guard" style="font-size:11px; color:#94a3b8;">Network guard</label>
+      <select id="net-guard" style="font-size:11px;">
+        <option value="auto">Auto: heal and adapt (recommended)</option>
+        <option value="off">Off: fixed quality</option>
+      </select>
+    </div>
     <div class="panel-h" data-page="studio">Display</div>
     <button id="display-start">Send program to projector page</button>
       <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Opens the projector window from this same address. The local exe also carries it to any device on the church WiFi: http://&lt;laptop-ip&gt;:8080/display.html</div>
@@ -574,6 +598,7 @@
       <option value="LIVE NOW">News ticker label: LIVE NOW</option>
       <option value="NOW STREAMING">News ticker label: NOW STREAMING</option>
     </select>
+    <select id="bg-ticker" style="margin-top:6px;"></select>
     <div class="muted" style="font-size:11px; margin-top:4px;">The bars stack on air: the channel name runs across the top; the website bar, greetings strip and ticker pile up from the bottom. Titles, logo and captions lift above them.</div>
     <div class="panel-h" id="cap-panel-h" style="margin-top:14px;" data-page="caps">Captions (AI live)</div>
     <div id="cap-panel">
@@ -604,6 +629,26 @@
       <button id="cap-toggle" style="margin-top:8px;">Start captions</button>
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
+    </div>
+    <div class="panel-h" id="slides-panel-h" style="margin-top:14px;" data-page="slides">Slides (photo show)</div>
+    <div id="slides-panel">
+      <button id="slides-add">Add photos</button>
+      <input type="file" id="slides-file" accept="image/*" multiple style="display:none" />
+      <div id="slides-strip" style="margin-top:8px;"></div>
+      <select id="slides-auto" style="margin-top:8px; width:100%;">
+        <option value="0" selected>Slide show: manual</option>
+        <option value="5">Slide show: change every 5 seconds</option>
+        <option value="10">Slide show: change every 10 seconds</option>
+        <option value="15">Slide show: change every 15 seconds</option>
+        <option value="30">Slide show: change every 30 seconds</option>
+        <option value="60">Slide show: change every 60 seconds</option>
+      </select>
+      <div style="margin-top:8px;">
+        <button id="slides-prev">&#9664; Prev</button>
+        <button id="slides-next" style="margin-left:6px;">Next &#9654;</button>
+        <button id="slides-onair" style="margin-left:6px;">ON AIR</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:6px;">The slideshow sits in the Sources list; Fill, Zoom and ROT work on it there like any screen.</div>
     </div>
     <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;" data-page="cams">Camera desk (PTZ)</div>
     <div id="ptz-panel">
@@ -696,7 +741,8 @@
 </div>
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
-<script type="module" src="src/main.js?v=71"></script>
+<script src="src/engine/backdrops.js?v=1"></script>
+<script type="module" src="src/main.js?v=84"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

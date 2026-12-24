@@ -410,7 +410,16 @@
         <select id="lt-font" style="flex:1" title="Font"></select>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
-        <select id="bg-lower" style="flex:1" title="Plate design"></select>
+        <select id="lt-look" style="flex:1" title="Look">
+          <option value="classic">Classic plate (current)</option>
+          <option value="cnn">CNN style</option>
+          <option value="bbc">BBC style</option>
+          <option value="nta">NTA style</option>
+          <option value="arise">Arise style</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="bg-lower" style="flex:1" title="Plate design (Classic look)"></select>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
         <button id="lt-show" style="flex:1">Show on air</button>
@@ -742,7 +751,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=84"></script>
+<script type="module" src="src/main.js?v=85"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

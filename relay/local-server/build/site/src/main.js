@@ -1,31 +1,33 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=14';
+import { Compositor } from './engine/compositor.js?v=15';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
+import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
-import { BibleBoard } from './engine/bibleboard.js?v=11';
-import { MessageBoard } from './engine/messageboard.js?v=5';
+import { BibleBoard } from './engine/bibleboard.js?v=12';
+import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
-import { LowerThirdBoard } from './engine/third.js?v=2';
+import { LowerThirdBoard } from './engine/third.js?v=3';
 import { StingerBoard } from './engine/stinger.js?v=1';
-import { CompanionHub } from './net/companion.js?v=2';
+import { CompanionHub } from './net/companion.js?v=4';
+import { RemoteHub } from './net/remote.js?v=4';
 import { DisplayFeed } from './net/display.js?v=7';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
 const LOCAL_MODE = location.protocol === 'http:';
-import { WhipPublisher } from './net/whip.js';
+import { WhipPublisher } from './net/whip.js?v=2';
 
 const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 23 2026 12:15 AM WAT · v82 · stream quality dropdown on the Broadcast panel: High keeps the sharp picture by default, Light steps down only when the internet is weak';
+const BUILD = 'Dec 24 2026 10:00 PM WAT · v92 · network guard: while ON AIR the stream heals itself after a drop (retry ladder, keeps trying until the link returns) and eases the picture down a step when the link struggles, back up when it clears (dropdown on the Broadcast panel, Auto recommended). v91 pairing fix and v90 memory fix kept';
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
   comp: null, audio: new AudioDesk(), rec: new Recorder(),
@@ -143,6 +145,17 @@ async function boot() {
     }
     $('companion-url').textContent = url;
   })();
+  /* the remote desk QR points the tab at this same app */
+  (async () => {
+    let rurl = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}remote.html`;
+    if (LOCAL_MODE) {
+      try {
+        const j = await (await fetch('/lanips')).json();
+        if (j.ips && j.ips.length) rurl = `https://${j.ips[0]}:8443/remote.html`;
+      } catch (e) {}
+    }
+    $('remote-url').textContent = rurl;
+  })();
   await refreshCameras();
   fillColorPalette();
   meterLoop();
@@ -225,11 +238,13 @@ function renderSources() {
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
       <span class="src-actions">
-        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
+        ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file' || s.type === 'slideshow') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
         <button data-act="pgm" data-id="${s.id}">PGM</button>
         <button data-act="prv" data-id="${s.id}">PRV</button>
         <button data-act="over" data-id="${s.id}" title="Float this source over the program picture">OVER</button>
         ${s.type === 'companion' ? `<button data-act="rot" data-id="${s.id}" title="Turn the phone picture upright">ROT</button>` : ''}
+        ${(s.type === 'file' || s.type === 'media') ? `<button data-act="pause" data-id="${s.id}" title="Freeze or resume this video">${(studio.comp.sources.get(s.id) && studio.comp.sources.get(s.id).el && studio.comp.sources.get(s.id).el.paused) ? 'PLAY' : 'PAUSE'}</button><button data-act="rot" data-id="${s.id}" title="Turn the picture upright when it sits wrong on the program">ROT</button>` : ''}
+        ${s.type === 'slideshow' ? `<button data-act="rot" data-id="${s.id}" title="Turn the picture upright">ROT</button>` : ''}
         <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
@@ -322,6 +337,7 @@ $('source-list').addEventListener('change', e => {
   const sel = e.target.closest('select[data-zoom]'); if (!sel) return;
   const id = Number(sel.dataset.zoom);
   studio.comp.setZoom(id, Number(sel.value));
+  if (autoFrame.isEnabled(id)) { autoFrame.toggle(id, false); const s0 = studio.comp.sources.get(id); log('auto-frame off on ' + ((s0 && s0.label) || id) + ': manual zoom takes over'); }
   log('zoom ' + sel.value + 'x: ' + ((studio.comp.sources.get(id) || {}).label || id));
 });
 $('source-list').addEventListener('click', e => {
@@ -337,6 +353,7 @@ $('source-list').addEventListener('click', e => {
   if (b.dataset.act === 'over') { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off' : 'overlay: ' + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'mute') { const m = !studio.audio.isMuted(id); studio.audio.setMuted(id, m); b.classList.toggle('muted-on', m); log((m ? 'muted: ' : 'unmuted: ') + (studio.comp.sources.get(id)?.label || id)); }
   if (b.dataset.act === 'rot') studio.comp.rotate(id);
+  if (b.dataset.act === 'pause') { const en = studio.comp.sources.get(id); const v = en && en.el; if (v && v.tagName === 'VIDEO') { if (v.paused) { v.play(); log('playing: ' + en.label); } else { v.pause(); log('paused: ' + en.label); } renderSources(); } }
   if (b.dataset.act === 'del') { studio.audio.detach(id); studio.comp.removeSource(id); if (studio.countBoards && studio.countBoards.has(id)) { studio.countBoards.get(id).board.stop(); studio.countBoards.delete(id); if (countActiveId === id) countActiveId = [...studio.countBoards.keys()][0] || null; }
     if (studio.thirdBoards && studio.thirdBoards.has(id)) { const tb = studio.thirdBoards.get(id); if (tb && tb.board && tb.board.stop) tb.board.stop(); studio.thirdBoards.delete(id); if (thirdActiveId === id) thirdActiveId = [...studio.thirdBoards.keys()][0] || null; }
     if (studio.stingerBoards && studio.stingerBoards.has(id)) { studio.stingerBoards.get(id).board.stop(); studio.stingerBoards.delete(id); if (stingerActiveId === id) stingerActiveId = [...studio.stingerBoards.keys()][0] || null; }
@@ -346,6 +363,44 @@ $('source-list').addEventListener('click', e => {
 $('add-camera').onclick = async () => { try { addSourceStream(await addCamera($('camera-select').selectedOptions[0]?.label)); } catch (e) { log('camera failed: ' + e.message); } };
 $('add-screen').onclick = async () => { try { addSourceStream(await addDesktop()); } catch (e) { log('screen share failed: ' + e.message); } };
 $('add-file').onchange = async e => { const f = e.target.files[0]; if (f) { try { addSourceStream(await addFile(f.name, f)); } catch (err) { log('media failed: ' + err.message); } } };
+
+/* Slides page (v85): a photo slideshow and other presentations as one source.
+   Photos paint onto a canvas the compositor draws like any screen; PREV and
+   NEXT move the show, the dropdown auto-advances it, and the source row
+   carries Fill, Zoom and ROT like any camera. */
+let slides = null;
+function ensureSlides() {
+  if (slides) return slides;
+  slides = addSlideshow('Slideshow', { onChange: () => renderSlides() });
+  slides.srcId = addSourceStream(slides);
+  return slides;
+}
+$('slides-add').onclick = () => $('slides-file').click();
+$('slides-file').onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const n = await ensureSlides().api.addFiles(files);
+  renderSlides(); log('photos on the show: ' + n);
+  studio.comp.setPreview(slides.srcId);
+};
+function renderSlides() {
+  const strip = $('slides-strip'); if (!strip) return;
+  if (!slides || !slides.api.count()) { strip.innerHTML = '<div class="muted" style="font-size:11px;">No photos yet. Add photos and they appear here as slide tiles.</div>'; return; }
+  const cur = slides.api.current();
+  strip.innerHTML = slides.api.urls().map((u, i) => `<span style="position:relative; display:inline-block; margin:0 6px 6px 0;"><img src="${u}" data-slide="${i}" style="width:84px; height:48px; object-fit:cover; border:2px solid ${i === cur ? '#f5c542' : '#1e293b'}; border-radius:4px; cursor:pointer; display:block;" title="Slide ${i + 1}"/><button data-delslide="${i}" title="Remove this photo" style="position:absolute; top:-7px; right:-7px; width:18px; height:18px; padding:0; font-size:10px; line-height:15px; border-radius:50%; background:#7f1d1d; color:#fff; border:1px solid #b91c1c; cursor:pointer;">&times;</button></span>`).join('');
+}
+$('slides-strip').addEventListener('click', (e) => {
+  if (!slides) return;
+  const del = e.target.closest('[data-delslide]');
+  if (del) { slides.api.remove(Number(del.dataset.delslide)); log('photo removed, ' + slides.api.count() + ' left'); return; }
+  const img = e.target.closest('img[data-slide]'); if (!img) return;
+  slides.api.show(Number(img.dataset.slide)); renderSlides();
+});
+$('slides-prev').onclick = () => { if (!slides) return; slides.api.prev(); renderSlides(); };
+$('slides-next').onclick = () => { if (!slides) return; slides.api.next(); renderSlides(); };
+$('slides-onair').onclick = () => { if (!slides) return; takeToProgram(slides.srcId); };
+$('slides-auto').onchange = (e) => { if (!slides) return; slides.api.startAuto(Number(e.target.value)); log('slide show: ' + (Number(e.target.value) ? 'every ' + e.target.value + ' seconds' : 'manual')); };
+renderSlides();
 
 /* Transitions */
 $('trans-style').onchange = e => studio.comp.setTransitionMode(e.target.value, Number($('trans-dur').value));
@@ -511,6 +566,82 @@ try {
     studio.companions.openSession(sv.code).then(() => showSlotCode(s, sv.code)).catch(() => {});
   });
 } catch (e) {}
+
+
+/* Remote desk (v86): a tab or phone pairs by code and drives the show while
+   this PC keeps carrying the mixing and the stream. The remote watches the
+   program and preview pictures and sends take, prv, pgm, over, mute, rotate,
+   pause and slide moves over one control link. Firebase pairs it, exactly the
+   way the camera phones pair. */
+studio.remote = new RemoteHub({
+  onCmd: applyRemoteCmd,
+  onStatus: (t) => log('remote: ' + t),
+  onLink: (s) => { const el = $('remote-status'); if (el) el.textContent = s === 'connected' ? 'tab connected' : (s === 'closed' ? 'tab closed' : 'tab: ' + s); }
+});
+const REMOTE_KEY = 'romniflux.remoteCode';
+function remoteUrl(code) { return `${$('remote-url').textContent}?code=${code}`; }
+function drawRemoteDesk(code) {
+  $('remote-code').textContent = code.split('').join(' ');
+  const qr = $('remote-qr'); qr.style.display = 'inline-block';
+  drawQr(qr, remoteUrl(code));
+  $('remote-url-line').textContent = remoteUrl(code);
+}
+async function remoteDeskOpen() {
+  try {
+    const code = studio.remote.newCode();
+    await studio.remote.openSession(code);
+    drawRemoteDesk(code);
+    lsSet(REMOTE_KEY, code);
+    log('remote desk ready on code ' + code);
+  } catch (e) {
+    log('remote pairing failed: ' + e.message);
+    $('remote-status').textContent = 'pairing failed: ' + e.message;
+  }
+}
+async function remoteDeskClose() {
+  try { const code = ($('remote-code').textContent || '').split(' ').join(''); if (code && code.length === 6) await studio.remote.closeSession(code); } catch (e) {}
+  $('remote-code').textContent = '— — — — — —';
+  $('remote-qr').style.display = 'none';
+  $('remote-url-line').textContent = '';
+  $('remote-status').textContent = '';
+  try { localStorage.removeItem(REMOTE_KEY); } catch (e) {}
+  log('remote desk closed');
+}
+$('remote-open').onclick = remoteDeskOpen;
+$('remote-close').onclick = remoteDeskClose;
+/* restore the saved code so a refresh keeps the tab the operator already joined */
+(async () => {
+  try {
+    const rc = lsGet(REMOTE_KEY);
+    if (rc && rc.length === 6) { await studio.remote.openSession(rc); drawRemoteDesk(rc); }
+  } catch (e) {}
+})();
+function applyRemoteCmd(m) {
+  const id = m.id;
+  if (m.cmd === 'take') { studio.comp.take(); renderSources(); log('TAKE (remote)'); }
+  else if (m.cmd === 'prv' && id) { studio.comp.setPreview(id); renderSources(); }
+  else if (m.cmd === 'pgm' && id) { takeToProgram(id); log('PGM (remote): ' + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'over' && id) { const cur = studio.comp.overlay; studio.comp.setOverlay(cur === id ? null : id); renderSources(); log(cur === id ? 'overlay off (remote)' : 'overlay (remote): ' + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'mute' && id) { const mm = !studio.audio.isMuted(id); studio.audio.setMuted(id, mm); renderSources(); log((mm ? 'muted (remote): ' : 'unmuted (remote): ') + (studio.comp.sources.get(id)?.label || id)); }
+  else if (m.cmd === 'rot' && id) { studio.comp.rotate(id); }
+  else if (m.cmd === 'pause' && id) { const en = studio.comp.sources.get(id); const v = en && en.el; if (v && v.tagName === 'VIDEO') { if (v.paused) { v.play(); log('playing (remote): ' + en.label); } else { v.pause(); log('paused (remote): ' + en.label); } renderSources(); } }
+  else if (m.cmd === 'slides') { try { if (slides && slides.api) { if (m.dir === 'next') slides.api.next(); else slides.api.prev(); } } catch (e) {} }
+}
+/* state + picture push for the remote desk: one small update every second */
+setInterval(() => {
+  if (!studio.remote || !studio.remote.connected()) return;
+  try {
+    const st = studio.comp.state();
+    const sources = st.sources.map(s => ({ id: s.id, label: s.label, type: s.type, muted: studio.audio.isMuted(s.id) }));
+    studio.remote.send({ kind: 'state', sources, program: st.program, preview: st.preview, pgmJpeg: snapJpeg(studio.comp.canvas), prvJpeg: studio.comp.previewCanvas ? snapJpeg(studio.comp.previewCanvas) : null });
+  } catch (e) {}
+}, 2000);
+function snapJpeg(srcCanvas) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+  const g = c.getContext('2d');
+  try { g.drawImage(srcCanvas, 0, 0, 320, 180); } catch (e) { return null; }
+  try { return c.toDataURL('image/jpeg', 0.42); } catch (e) { return null; }
+}
 
 /* A phone that paired onto a code no camera slot here listens on: surface it
    and adopt it with one click, instead of the phone hanging on "Reaching the
@@ -752,6 +883,21 @@ function newsLoad() {
 });
 function newsBoot() { newsLoad(); applyNews(); }
 
+/* Board backdrops (v87): a design dropdown for each on-air surface.
+   Season look (auto) keeps the calendar dressing; a named look takes
+   over that surface only. */
+function bgBoot() {
+  if (!window.Backdrops) return;
+  const opts = [['auto', 'Season look (auto)']].concat(Backdrops.list().map((s) => [s.id, s.name]));
+  const slots = [['bg-bible', 'bible', 'Bible board'], ['bg-msg', 'msg', 'message board'], ['bg-ticker', 'ticker', 'info ticker'], ['bg-lower', 'lower', 'lower third']];
+  for (const [id, slot, label] of slots) {
+    const el = $(id); if (!el) continue;
+    el.innerHTML = opts.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    el.value = Backdrops.get(slot) || 'auto';
+    el.onchange = () => { Backdrops.set(slot, el.value); repaintBoards(); studio.comp.render(); log('design: ' + label + ' now ' + el.selectedOptions[0].text); };
+  }
+}
+
 /* Season look: the whole app and everything on air dresses for the season
    (Yuletide, New Year, Easter). Auto follows the calendar; the header picker
    pins any look. Boards, ticker, title bar and the studio chrome all follow. */
@@ -881,6 +1027,7 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
   $('ticker-toggle').textContent = s.on ? 'Hide ticker' : 'Show ticker';
   if (s.on) studio.comp.setTicker(s);
   try { newsBoot(); } catch (e) { try { log('channel bars: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
+  try { bgBoot(); } catch (e) { try { log('backdrops: ' + (e && e.message ? e.message : e)); } catch (e2) {} }
   try {
     const mon = JSON.parse(lsGet(MONITOR_KEY) || 'null');
     if ($('monitor-mode')) $('monitor-mode').value = mon && mon.on ? 'on' : 'off';
@@ -1096,6 +1243,7 @@ const PAGES = [
   { id: 'onair', label: 'On air' },
   { id: 'cams', label: 'Cameras' },
   { id: 'caps', label: 'Captions' },
+  { id: 'slides', label: 'Slides' },
   { id: 'stream', label: 'Stream' },
   { id: 'studio', label: 'Studio' }
 ];
@@ -1221,6 +1369,8 @@ $('dest-list').addEventListener('click', e => {
 });
 $('stream-quality').value = lsGet('romniflux.streamQ') || 'high';
 $('stream-quality').onchange = e => lsSet('romniflux.streamQ', e.target.value);
+$('net-guard').value = lsGet('romniflux.netguard') || 'auto';
+$('net-guard').onchange = e => lsSet('romniflux.netguard', e.target.value);
 $('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
 $('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
 $('relay-pack').onclick = () => {
@@ -1247,7 +1397,7 @@ $('go-live').onclick = async () => {
   if (Number(lsGet('romniflux.destsChangedAt') || 0) > Number(lsGet('romniflux.listSavedAt') || 0)) log('heads up: destinations changed after your last relay list download, re-download it and save over destinations.txt or the relay will not push to them');
   try {
     await studio.audio.init();
-    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim(), quality: lsGet('romniflux.streamQ') || 'high' });
+    await studio.live.start({ canvas: $('program-canvas'), audioStream: studio.audio.outputStream(), endpoint: $('relay-url').value.trim(), quality: lsGet('romniflux.streamQ') || 'high', guard: (lsGet('romniflux.netguard') || 'auto') !== 'off' });
     log(`ON AIR — pushing ${studio.dests.length} destination(s)`);
   } catch (e) { setLiveState('offline'); log('go live failed: ' + e.message); }
 };
@@ -1264,7 +1414,7 @@ try {
     return clean;
   })();
   renderDests();
-  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); } });
+  studio.live = new WhipPublisher({ onStatus: s => { setLiveState(s); if (s === 'live') log('relay has the feed — destinations are pushing'); }, onNote: m => log(m) });
 } catch (e) {
   log('broadcast panel failed: ' + e.message);
   studio.live = { active: false, start: async () => { throw new Error('broadcast panel failed to load'); }, stop() {} };
@@ -1809,7 +1959,7 @@ setInterval(() => {
    on the tab opens it for work. The hymn tray's tab reads the hymn number.
    Choices are remembered; Transition, Audio and Broadcast stay open. */
 const TRAY_KEY = 'romniflux.trays';
-const TRAY_OPEN_DEFAULT = ['Transition', 'Audio', 'Broadcast'];
+const TRAY_OPEN_DEFAULT = ['Transition', 'Audio', 'Broadcast', 'Remote control (tab)'];
 function trayKey(head) { return head.id || ('tray:' + (head.dataset.orig || head.textContent.trim())); }
 function updateTrayLabel(head) {
   if (!head.dataset.orig) head.dataset.orig = head.textContent.trim();

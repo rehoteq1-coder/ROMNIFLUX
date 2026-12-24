@@ -80,7 +80,8 @@ export class LowerThirdBoard {
     const cx = x0 + slide;
     // plate
     const r = 14;
-    g.fillStyle = 'rgba(8,8,16,0.82)';
+    const B = window.Backdrops ? Backdrops.paintBar(g, cx, y0, plateW, plateH, 'lower') : null;
+    g.fillStyle = B ? B.bar : 'rgba(8,8,16,0.82)';
     g.beginPath();
     g.moveTo(cx + r, y0);
     g.arcTo(cx + plateW, y0, cx + plateW, y0 + plateH, r);
@@ -91,7 +92,7 @@ export class LowerThirdBoard {
     g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 1.5; g.stroke();
     // season accent bar
-    g.fillStyle = acc;
+    g.fillStyle = B ? B.accent : acc;
     g.fillRect(cx, y0 + 10, barW, plateH - 20);
     // name + title
     g.fillStyle = '#ffffff';

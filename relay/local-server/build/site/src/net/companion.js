@@ -93,6 +93,9 @@ export class CompanionHub {
         clearTimeout(prev.discTimer);
         try { prev.pc.close(); } catch (e) {}
         this.peers.delete(code);
+        // v91: the phone wipes both ICE piles itself at pair start, so the
+        // studio wipes nothing (its own wipe deleted already-gathered
+        // candidates from the offer-to-answer gap)
       }
       const pc = new RTCPeerConnection(ICE);
       const entry = { pc, oid: offer.oid || null, orient: offer.orient || '', started: false, mix: null };
