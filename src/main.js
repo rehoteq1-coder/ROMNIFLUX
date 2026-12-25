@@ -27,7 +27,8 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 25 2026 6:15 PM WAT · v94 · lower third grows up: news straps now carry a third bar that rolls through your own short messages, one per line in the panel, changing every 5s to 5min as you choose; a Bars motion dropdown (slide, grow, roll, jump) decides how the bars come in and go out; long names now shrink to fit so no position cuts out of the frame; classic plate kept; v93 looks and v92 network guard kept';
+const BUILD = 'Dec 25 2026 6:20 PM WAT · v95 · app hook: while ON AIR the studio tells the ROMNIFLUX desktop app to keep the screen awake, browsers ignore it; v94 lower third and v92 network guard kept';
+
 
 
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
@@ -1391,6 +1392,7 @@ function setLiveState(s) {
   el.style.color = s === 'live' ? 'var(--live)' : 'var(--t3)';
   btn.textContent = s === 'live' ? 'END STREAM' : 'GO LIVE';
   btn.classList.toggle('rec-on', s === 'live');
+  try { if (window.setAwake) window.setAwake(s === 'live'); } catch (e) {}
 }
 $('go-live').onclick = async () => {
   if (!studio.live) { log('broadcast panel is down, reload the studio'); return; }
