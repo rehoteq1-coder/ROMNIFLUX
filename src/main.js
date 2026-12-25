@@ -12,7 +12,7 @@ import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard } from './engine/bibleboard.js?v=12';
 import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
-import { LowerThirdBoard } from './engine/third.js?v=4';
+import { LowerThirdBoard } from './engine/third.js?v=5';
 import { StingerBoard } from './engine/stinger.js?v=1';
 import { CompanionHub } from './net/companion.js?v=4';
 import { RemoteHub } from './net/remote.js?v=4';
@@ -27,7 +27,8 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 24 2026 11:05 PM WAT · v93 · news lower third: the name plate can now wear the channel strap looks (CNN, BBC, NTA, Arise style) from a dropdown on the Lower third panel, each a solid masthead bar with the name and a wider title bar below; classic plate kept with its plate designs; v92 network guard kept';
+const BUILD = 'Dec 25 2026 6:15 PM WAT · v94 · lower third grows up: news straps now carry a third bar that rolls through your own short messages, one per line in the panel, changing every 5s to 5min as you choose; a Bars motion dropdown (slide, grow, roll, jump) decides how the bars come in and go out; long names now shrink to fit so no position cuts out of the frame; classic plate kept; v93 looks and v92 network guard kept';
+
 
 try { const bl = document.getElementById('build-line'); if (bl) bl.textContent = BUILD; } catch (e) {}
 const studio = {
@@ -1709,13 +1710,14 @@ function refreshThirdPanel() {
 }
 function ltApply() {
   const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
-  e.board.style({ pos: $('lt-pos').value, size: $('lt-size').value, font: $('lt-font').value, look: $('lt-look').value });
+  e.board.style({ pos: $('lt-pos').value, size: $('lt-size').value, font: $('lt-font').value, look: $('lt-look').value, motion: $('lt-motion').value, rollEvery: Number($('lt-roll-every').value) });
+  e.board.setRoll($('lt-roll').value.split('\n'));
   e.board.set($('lt-name').value, $('lt-title').value);
   $('lt-now').textContent = e.board.visible ? 'showing: ' + e.board.st.name : 'hidden';
 }
 function ltWire() {
-  ['lt-pos', 'lt-size', 'lt-font', 'lt-look', 'lt-name', 'lt-title'].forEach(k => $(k).addEventListener('input', ltApply));
-  ['lt-pos', 'lt-size', 'lt-font', 'lt-look'].forEach(k => $(k).addEventListener('change', ltApply));
+  ['lt-pos', 'lt-size', 'lt-font', 'lt-look', 'lt-motion', 'lt-roll-every', 'lt-name', 'lt-title', 'lt-roll'].forEach(k => $(k).addEventListener('input', ltApply));
+  ['lt-pos', 'lt-size', 'lt-font', 'lt-look', 'lt-motion', 'lt-roll-every'].forEach(k => $(k).addEventListener('change', ltApply));
   $('lt-show').onclick = () => {
     const e = studio.thirdBoards.get(thirdActiveId); if (!e) return;
     if (!String($('lt-name').value).trim()) { log('type the name on the plate first'); return; }

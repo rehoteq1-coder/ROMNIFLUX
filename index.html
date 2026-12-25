@@ -394,6 +394,7 @@
     <div id="lt-panel">
       <input type="text" id="lt-name" placeholder="Name on the plate" style="width:100%">
       <input type="text" id="lt-title" placeholder="Title or role (optional)" style="margin-top:6px; width:100%">
+      <textarea id="lt-roll" rows="2" placeholder="Third bar: rolling messages, one per line (news looks)" style="margin-top:6px; width:100%"></textarea>
       <div style="display:flex; gap:6px; margin-top:6px">
         <select id="lt-pos" style="flex:1" title="Position">
           <option value="left">Lower left</option>
@@ -416,6 +417,23 @@
           <option value="bbc">BBC style</option>
           <option value="nta">NTA style</option>
           <option value="arise">Arise style</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="lt-motion" style="flex:1" title="Bars motion">
+          <option value="slide" selected>Slide in</option>
+          <option value="grow">Grow</option>
+          <option value="roll">Roll</option>
+          <option value="jump">Jump</option>
+        </select>
+        <select id="lt-roll-every" style="flex:1" title="Third bar changes every">
+          <option value="5">Change 5s</option>
+          <option value="10" selected>Change 10s</option>
+          <option value="15">Change 15s</option>
+          <option value="30">Change 30s</option>
+          <option value="60">Change 1 min</option>
+          <option value="120">Change 2 min</option>
+          <option value="300">Change 5 min</option>
         </select>
       </div>
       <div style="display:flex; gap:6px; margin-top:6px">
@@ -751,7 +769,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=85"></script>
+<script type="module" src="src/main.js?v=86"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
