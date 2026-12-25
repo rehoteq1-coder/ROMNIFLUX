@@ -145,6 +145,8 @@ func main() {
 			IconId:    1,
 		},
 	})
+	/* Open the studio full screen, matching the browser they are used to. */
+	procShowWindow.Call(uintptr(unsafe.Pointer(w.Window())), 3 /* SW_MAXIMIZE */)
 	if w == nil {
 		/* No WebView2 runtime: fall back to the normal browser so the studio
 		   still opens, and keep the local server running until Quit. */
