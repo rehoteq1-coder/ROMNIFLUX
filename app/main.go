@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"unsafe"
 
 	"github.com/getlantern/systray"
 	"github.com/jchv/go-webview2"
@@ -39,8 +40,8 @@ const (
 )
 
 var (
-	user32   = syscall.NewLazySystemDLL("user32.dll")
-	kernel32 = syscall.NewLazySystemDLL("kernel32.dll")
+	user32   = syscall.NewLazyDLL("user32.dll")
+	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
 	procSetExecution  = kernel32.NewProc("SetThreadExecutionState")
 	procShowWindow    = user32.NewProc("ShowWindow")
@@ -133,7 +134,7 @@ func main() {
 	setExecution(esContinuous | esSystemRequired)
 	go systray.Run(onTrayReady, onTrayExit)
 
-	w, err := webview2.NewWithOptions(webview2.WebViewOptions{
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,
 		AutoFocus: true,
 		WindowOptions: webview2.WindowOptions{
@@ -142,17 +143,16 @@ func main() {
 			Width:     1280,
 			Height:    800,
 			IconId:    1,
-			Resizable: true,
 		},
 	})
-	if err != nil {
+	if w == nil {
 		/* No WebView2 runtime: fall back to the normal browser so the studio
 		   still opens, and keep the local server running until Quit. */
 		exec.Command("cmd", "/c", "start", "", "http://localhost:8080/").Start()
-		fmt.Println("window engine failed, opened the browser instead:", err)
+		fmt.Println("window engine failed, opened the browser instead")
 		select {}
 	}
-	appHwnd = w.Window()
+	appHwnd = uintptr(unsafe.Pointer(w.Window()))
 	cb := syscall.NewCallback(wndProc)
 	old, _, _ := procGetWndProc.Call(appHwnd, uintptr(gwlpWndProc))
 	oldProc = old

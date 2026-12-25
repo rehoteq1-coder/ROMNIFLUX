@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROMNIFLUX v3 — Church Live Production</title>
+<link rel="manifest" href="./manifest.webmanifest"/>
+<meta name="theme-color" content="#1E1B4B"/>
+<link rel="icon" type="image/png" href="./icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="./icons/icon-192.png"/>
+<style>
+  :root { --bg:#05060a; --surface:#0c1020; --lift:#182030; --rim:#1e2a3d; --cyan:#00d4ff; --live:#ff2d55; --t1:#e8ecf4; --t3:#9ba3bc; }
+  body.season-yule { --cyan:#fbbf24; --surface:#170a0e; --lift:#2a1216; --rim:#3d1a20; }
+  body.season-yule header { background:linear-gradient(90deg,#26070e,#5b0f1d 50%,#26070e); border-bottom-color:#7f1d1d; }
+  body.season-newyear { --cyan:#fcd34d; --surface:#0a0f22; --lift:#131c38; --rim:#1e2a4d; }
+  body.season-newyear header { background:linear-gradient(90deg,#05081a,#101c44 50%,#05081a); }
+  body.season-easter { --cyan:#fcd34d; --surface:#08170e; --lift:#122b1c; --rim:#1d3a27; }
+  body.season-easter header { background:linear-gradient(90deg,#052413,#0e4d29 50%,#052413); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t1); font-family:'Segoe UI',system-ui,sans-serif; display:grid; grid-template-rows:52px 1fr auto; height:100vh; }
+  header { background:#000; border-bottom:1px solid var(--rim); display:flex; align-items:center; padding:0 18px; gap:16px; }
+  header > * { flex-shrink:0; }
+  /* Some browser add-ons wrap <select> controls in extra divs. In the header
+     row those wrappers used to blow the layout wide open. Cap them so the
+     header stays one clean line with or without the add-on. */
+  header > div { flex:0 0 auto !important; max-width:170px !important; min-width:0 !important; }
+
+  header .logo, header .muted { white-space:nowrap; }
+  .logo { color:var(--cyan); font-weight:800; letter-spacing:2px; }
+  .muted { color:var(--t3); }
+  main { display:grid; grid-template-columns:300px 1fr 280px; gap:1px; background:var(--rim); min-height:0; }
+  .col { background:var(--surface); overflow-y:auto; padding:14px; }
+  .panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
+  .panel-h.trayhead { cursor:pointer; user-select:none; }
+  .panel-h.trayhead::after { content:'▾'; float:right; color:#94a3b8; font-size:11px; }
+  .panel-h.trayhead.closed::after { content:'▸'; }
+  .ptz-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; max-width:200px; }
+  .ptz-pad button { padding:9px 0; font-size:14px; touch-action:none; }
+  #pagebar { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }
+  .col .pg-hidden { display: none !important; }
+  #pagebar button { flex:1 1 30%; min-width:60px; font-size:11px; padding:7px 4px; background:#0b1020; border:1px solid var(--rim); color:#cbd5e1; border-radius:8px; cursor:pointer; letter-spacing:0.5px; }
+  #pagebar button.on { border-color:var(--cyan); color:var(--cyan); font-weight:600; background:#0e1a2b; }
+  .panel-h:first-child { margin-top:0; }
+  #src-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+  #src-tabs button { font-size:11px; padding:5px 9px; }
+  #src-tabs button.on { color:#fff; border-color:var(--cyan); box-shadow:0 0 0 1px var(--cyan) inset; }
+  #program-canvas { width:100%; background:#000; display:block; border:1px solid var(--rim); border-radius:8px; }
+  button { background:var(--lift); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--cyan); }
+  button.sel { border-color:var(--cyan); color:var(--cyan); }
+  button.rec-on { border-color:var(--live); color:var(--live); }
+  input[type=file] { display:none; }
+  select, input[type=text], input[type=range] { width:100%; background:var(--bg); color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:8px; }
+  .source-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; }
+  .source-row.on-program { border-color:var(--cyan); }
+  .source-row.on-overlay { border-color:#22d3ee; box-shadow:inset 0 0 0 1px #22d3ee; }
+  .src-actions { display:flex; gap:4px; }
+  .src-actions button { padding:4px 8px; font-size:11px; }
+  .src-thumb { width:96px; height:54px; border-radius:6px; border:1px solid var(--rim); background:#101318; flex-shrink:0; }
+  .source-row { flex-wrap:wrap; }
+  #edit-text { width:100%; background:#0d1020; color:var(--t1); border:1px solid var(--rim); border-radius:8px; padding:10px; font:500 13px/1.5 'Segoe UI', system-ui, sans-serif; resize:vertical; }
+  .swatch { width:34px; height:34px; border-radius:8px; border:1px solid var(--rim); display:inline-block; margin:2px; cursor:pointer; }
+  .meter { position:relative; height:10px; border-radius:3px; overflow:hidden; margin-top:4px; background:linear-gradient(90deg,#16a34a 0%,#22c55e 55%,#eab308 72%,#ef4444 88%); }
+  .meter > i { position:absolute; right:0; top:0; bottom:0; width:100%; background:var(--bg); }
+  .meter > b { position:absolute; top:0; bottom:0; width:2px; left:0; background:rgba(255,255,255,.9); }
+  .source-row button.muted-on { color:#f87171; border-color:#f87171; }
+  .code-big { font-size:28px; font-weight:800; color:var(--cyan); letter-spacing:6px; }
+  #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
+  .bus { display:flex; gap:8px; align-items:center; padding:10px 18px; background:var(--surface); border-top:1px solid var(--rim); }
+  #take-btn { background:var(--cyan); color:#001018; font-weight:800; padding:10px 26px; }
+.mv-tile { position:relative; border-radius:6px; overflow:hidden; border:2px solid #26304a; cursor:pointer; background:#0d1020; }
+.mv-tile:hover { border-color:#67e8f9; }
+.mv-tile.on-program { border-color:var(--live); }
+.mv-tile.on-preview { border-color:var(--cyan); }
+.mv-tile canvas { display:block; width:160px; height:90px; }
+.mv-badge { position:absolute; top:3px; left:3px; font-size:9px; font-weight:800; padding:1px 4px; border-radius:3px; background:rgba(0,0,0,.65); }
+.mv-name { position:absolute; bottom:0; left:0; right:0; font-size:10px; background:rgba(0,0,0,.65); color:#cbd5e1; padding:1px 4px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .trans-group { display:flex; gap:6px; }
+  #tbar { flex:1; }
+  .badge { font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--rim); color:var(--t3); }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; z-index:50; align-items:center; justify-content:center; }
+  .overlay.open { display:flex; }
+  .overlay-card { background:var(--surface); border:1px solid var(--rim); border-radius:12px; padding:16px; width:min(560px,94vw); max-height:82vh; display:flex; flex-direction:column; gap:10px; }
+  #hymn-results { overflow-y:auto; max-height:48vh; }
+  .hymn-row { padding:8px 10px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .hymn-row:hover { border-color:var(--cyan); }
+  .hymn-row .hn { color:var(--cyan); font-weight:800; margin-right:8px; }
+  .hymn-first { font-size:13px; margin-top:2px; }
+  #bible-status { font-size:12px; color:var(--t3); min-height:16px; }
+  .bible-selects { display:flex; gap:8px; }
+  .bible-selects select { flex:1; }
+  /* Yuletide caps: while a Christmas look is on, the header wordmark and every
+     multiview tile wear a small Santa cap. */
+  body.season-yule .logo { position:relative; }
+  body.season-yule .logo::after { content:''; position:absolute; top:-14px; left:2px; width:20px; height:19px; transform:rotate(-14deg); pointer-events:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
+  body.season-yule .mv-tile::after { content:''; position:absolute; top:2px; right:3px; width:20px; height:19px; transform:rotate(14deg); pointer-events:none; z-index:3; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 58'%3E%3Cpath d='M10 46 C12 24 26 9 45 6 L47 13 C33 19 25 31 23 46 Z' fill='%23d3242e'/%3E%3Crect x='5' y='44' width='38' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='47.5' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") no-repeat center/contain; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Dancing+Script:wght@700&family=Great+Vibes&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+</head>
+<body>
+<header>
+  <span class="logo">ROMNIFLUX <span class="badge">v3</span></span>
+  <span class="muted">Church Live Production</span>
+  <span style="flex:1"></span>
+  <select id="season-pick" title="Season look: dresses the studio and everything on air" style="width:150px;margin-left:auto">
+    <option value="auto">Season: Auto</option>
+    <option value="yuletide">Yuletide</option>
+    <option value="newyear">New Year</option>
+    <option value="easter">Easter</option>
+    <option value="ordinary">Plain</option>
+  </select>
+  <select id="season-decor" title="Festive dressing on air: animated lights, snow and sprigs over the on-air graphics" style="width:150px;margin-left:8px">
+    <option value="gentle">Decor: titles</option>
+    <option value="full">Decor: titles + snowfall</option>
+    <option value="off">Decor: off</option>
+  </select>
+  <button id="rec-btn">REC</button>
+</header>
+<main>
+  <div class="col">
+    <div class="panel-h">Add source</div>
+    <select id="camera-select"></select>
+    <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+      <button id="add-camera">+ Camera</button>
+      <button id="add-screen">+ Screen</button>
+      <button onclick="document.getElementById('add-file').click()">+ Media</button>
+      <button id="add-hymn">+ Hymn</button>
+      <button id="add-bible">+ Bible</button>
+      <button id="add-message">+ Message</button>
+      <button id="add-countdown">+ Countdown</button>
+      <button id="add-third">+ Lower third</button>
+      <button id="add-stinger">+ Stinger</button>
+      <input type="file" id="add-file" accept="video/*,audio/*"/>
+    </div>
+    <div class="panel-h">Colour mats</div>
+    <div id="color-palette"></div>
+    <div class="panel-h">Sources</div>
+    <select id="board-over-mode" title="One camera mode: what happens when a board goes on air while a camera is on program" style="margin-bottom:8px;">
+      <option value="float">One camera: boards float over picture</option>
+      <option value="split">Split view: picture and board share the screen</option>
+      <option value="cut">Boards replace the picture</option>
+    </select>
+    <select id="split-layout" title="Split view layout: which side the reading takes when a board shares the screen" style="margin-bottom:8px;">
+      <option value="v-right">Split: reading on the right of the picture</option>
+      <option value="v-left">Split: reading on the left of the picture</option>
+      <option value="h-below">Split: reading below the picture</option>
+      <option value="h-above">Split: reading above the picture</option>
+    </select>
+    <select id="split-return" title="Split view auto-return: how long the reading stays before the full picture returns" style="margin-bottom:8px;">
+      <option value="0">Split: stays until I take it off</option>
+      <option value="10">Split: full picture returns after 10 seconds</option>
+      <option value="20">Split: full picture returns after 20 seconds</option>
+      <option value="30">Split: full picture returns after 30 seconds</option>
+      <option value="60">Split: full picture returns after 60 seconds</option>
+      <option value="120">Split: full picture returns after 120 seconds</option>
+    </select>
+    <div id="source-list"></div>
+    <div id="src-tabs"></div>
+    <div id="pane-hymn" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="hymn-panel-h">Hymn display</div>
+    <div id="hymn-panel">
+      <div id="hymn-now" class="muted" style="font-size:12px"></div>
+      <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap">
+        <button data-hlang="yo">Yoruba</button>
+        <button data-hlang="en">English</button>
+        <button data-hlang="both">Both</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <button id="hymn-prev">&#9664; Verse</button>
+        <span id="hymn-page" class="muted" style="font-size:12px"></span>
+        <button id="hymn-next">Verse &#9654;</button>
+      </div>
+      <button id="hymn-edit" style="margin-top:6px">Edit this page</button>
+      <button id="hymn-pick" style="margin-top:6px">Change hymn</button>
+      <div class="panel-h" style="margin-top:10px">Verse style</div>
+      <select id="hymn-vstyle" style="width:100%">
+        <option value="full">Full panel</option>
+        <option value="bars">Subtitle bars (karaoke look)</option>
+      </select>
+      <select id="hymn-sublines" style="width:100%; margin-top:6px">
+        <option value="1">1 line on screen</option>
+        <option value="2">2 lines on screen</option>
+        <option value="3">3 lines on screen</option>
+      </select>
+      <select id="hymn-pagefx" style="width:100%; margin-top:6px">
+        <option value="fade">Page move · fade</option>
+        <option value="none">Page move · instant</option>
+        <option value="slide-up">Page move · slide up</option>
+        <option value="slide-down">Page move · slide down</option>
+        <option value="slide-left">Page move · slide left</option>
+        <option value="wipe">Page move · wipe</option>
+        <option value="zoom">Page move · zoom in</option>
+      </select>
+      <div class="panel-h" style="margin-top:10px">Auto read</div>
+      <select id="hymn-auto" style="width:100%">
+        <option value="0">Off · I tap the buttons</option>
+        <option value="5000">Fast · every 5 seconds</option>
+        <option value="8000">Normal · every 8 seconds</option>
+        <option value="12000">Slow · every 12 seconds</option>
+        <option value="20000">Very slow · every 20 seconds</option>
+      </select>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="hymn-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Text style</div>
+      <select id="hymn-font" style="width:100%">
+        <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
+        <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
+        <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Size</span>
+        <input type="range" id="hymn-size" min="60" max="160" value="100" style="flex:1">
+        <span id="hymn-size-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button data-halign="left">Left</button>
+        <button data-halign="center">Centre</button>
+        <button data-halign="right">Right</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px" title="The full-screen layer behind everything">Backdrop</span>
+        <select id="hymn-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+          <option value="faded">Faded · see camera</option>
+        </select>
+        <input type="color" id="hymn-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="hymn-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="hymn-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Bar colour</span>
+        <input type="color" id="hymn-barcolor" value="#161720" style="width:34px;height:26px;padding:0;border:0;background:none" title="Colour of the rounded bars behind the lyrics">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Bar opacity</span>
+        <input type="range" id="hymn-baralpha" min="0" max="100" value="68" style="flex:1">
+        <span id="hymn-baralpha-val" class="muted" style="font-size:11px">68</span>
+      </div>
+    </div>
+    </div>
+    <div id="pane-bible" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="bible-panel-h">Bible display</div>
+    <div id="bible-panel">
+      <div id="bible-now" class="muted" style="font-size:12px"></div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button data-blang="yo">Yoruba</button>
+        <button data-blang="en">English</button>
+        <button data-blang="both">Both</button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center; margin-top:6px">
+        <button id="bible-prev">&#9664; Verse</button>
+        <span id="bible-page" class="muted" style="font-size:12px"></span>
+        <button id="bible-next">Verse &#9654;</button>
+      </div>
+      <button id="bible-edit" style="margin-top:6px">Edit this page</button>
+      <button id="bible-pick" style="margin-top:6px">Change passage</button>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-bible" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="bible-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Text style</div>
+      <select id="bible-font" style="width:100%">
+        <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
+        <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
+        <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Size</span>
+        <input type="range" id="bible-size" min="60" max="160" value="100" style="flex:1">
+        <span id="bible-size-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button data-balign="left">Left</button>
+        <button data-balign="center">Centre</button>
+        <button data-balign="right">Right</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Background</span>
+        <select id="bible-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+          <option value="faded">Faded · see camera</option>
+        </select>
+        <input type="color" id="bible-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="bible-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="bible-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
+    </div>
+    </div>
+    <div id="pane-msg" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="msg-panel-h">Special message</div>
+    <div id="msg-panel">
+      <textarea id="msg-text" rows="5" style="width:100%; background:#0b1020; color:#e8ecf4; border:1px solid #2a3550; border-radius:6px; padding:8px; font:inherit" placeholder="Type the announcement here..."></textarea>
+      <button id="msg-add" style="margin-top:6px">Put on board</button>
+      <div class="panel-h" style="margin-top:10px">Service lock</div>
+      <select id="msg-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Background design</div>
+      <select id="bg-msg" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">Text style</div>
+      <select id="msg-font" style="width:100%">
+        <option>Segoe UI</option><option>Arial</option><option>Verdana</option>
+        <option>Georgia</option><option>Times New Roman</option><option>Trebuchet MS</option>
+        <option>Courier New</option><option>Bookman Old Style</option>
+        <option>Tahoma</option><option>Calibri</option><option>Candara</option><option>Constantia</option>
+        <option>Palatino Linotype</option><option>Garamond</option><option>Lucida Sans Unicode</option>
+        <option>Impact</option><option>Arial Black</option><option>Century Gothic</option><option>Rockwell</option>
+        <option>Broadway</option><option>Old English Text MT</option><option>Monotype Corsiva</option>
+        <option>Brush Script MT</option><option>Segoe Script</option>
+        <option>Poppins</option><option>Montserrat</option><option>Oswald</option><option>Anton</option>
+        <option>Playfair Display</option><option>Merriweather</option><option>Dancing Script</option><option>Great Vibes</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Size</span>
+        <input type="range" id="msg-size" min="60" max="160" value="100" style="flex:1">
+        <span id="msg-size-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button data-malign="left">Left</button>
+        <button data-malign="center">Centre</button>
+        <button data-malign="right">Right</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">Background</span>
+        <select id="msg-bg" style="flex:1">
+          <option value="brand">Brand purple</option>
+          <option value="solid">Solid colour</option>
+          <option value="none">Transparent</option>
+          <option value="faded">Faded · see camera</option>
+        </select>
+        <input type="color" id="msg-bgcolor" value="#1e1b4b" style="width:34px;height:26px;padding:0;border:0;background:none" title="Background colour (solid mode)">
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center">
+        <span class="muted" style="font-size:11px">BG opacity</span>
+        <input type="range" id="msg-bgalpha" min="0" max="100" value="100" style="flex:1">
+        <span id="msg-bgalpha-val" class="muted" style="font-size:11px">100</span>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:6px">Editing here updates the message on air live.</div>
+    </div>
+    </div>
+    <div id="pane-st" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="st-panel-h">Stinger (intro card)</div>
+    <div id="st-panel">
+      <input type="text" id="st-title" placeholder="Big line e.g. SUNDAY SERVICE" style="width:100%">
+      <input type="text" id="st-sub" placeholder="Sub-line e.g. Rehoteq Chapel · 9am" style="margin-top:6px; width:100%">
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="st-mode" style="flex:1" title="Animation mode">
+          <option value="wipe">Wipe</option>
+          <option value="fade">Fade up</option>
+          <option value="slide">Slide up</option>
+        </select>
+        <select id="st-hold" style="flex:1" title="How long it holds">
+          <option value="3s">Hold 3s</option>
+          <option value="5s" selected>Hold 5s</option>
+          <option value="8s">Hold 8s</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="st-font" style="flex:1" title="Font"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button id="st-play" style="flex:1">Play now</button>
+        <button id="st-stop" style="flex:1">Stop</button>
+      </div>
+      <div class="muted" id="st-now" style="font-size:11px; margin-top:6px"></div>
+    </div>
+    </div>
+    <div id="pane-lt" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="lt-panel-h">Lower third</div>
+    <div id="lt-panel">
+      <input type="text" id="lt-name" placeholder="Name on the plate" style="width:100%">
+      <input type="text" id="lt-title" placeholder="Title or role (optional)" style="margin-top:6px; width:100%">
+      <textarea id="lt-roll" rows="2" placeholder="Third bar: rolling messages, one per line (news looks)" style="margin-top:6px; width:100%"></textarea>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="lt-pos" style="flex:1" title="Position">
+          <option value="left">Lower left</option>
+          <option value="centre">Lower centre</option>
+          <option value="right">Lower right</option>
+        </select>
+        <select id="lt-size" style="flex:1" title="Size">
+          <option value="small">Small</option>
+          <option value="medium" selected>Medium</option>
+          <option value="large">Large</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="lt-font" style="flex:1" title="Font"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="lt-look" style="flex:1" title="Look">
+          <option value="classic">Classic plate (current)</option>
+          <option value="cnn">CNN style</option>
+          <option value="bbc">BBC style</option>
+          <option value="nta">NTA style</option>
+          <option value="arise">Arise style</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="lt-motion" style="flex:1" title="Bars motion">
+          <option value="slide" selected>Slide in</option>
+          <option value="grow">Grow</option>
+          <option value="roll">Roll</option>
+          <option value="jump">Jump</option>
+        </select>
+        <select id="lt-roll-every" style="flex:1" title="Third bar changes every">
+          <option value="5">Change 5s</option>
+          <option value="10" selected>Change 10s</option>
+          <option value="15">Change 15s</option>
+          <option value="30">Change 30s</option>
+          <option value="60">Change 1 min</option>
+          <option value="120">Change 2 min</option>
+          <option value="300">Change 5 min</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <select id="bg-lower" style="flex:1" title="Plate design (Classic look)"></select>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button id="lt-show" style="flex:1">Show on air</button>
+        <button id="lt-hide" style="flex:1">Hide</button>
+      </div>
+      <div class="muted" id="lt-now" style="font-size:11px; margin-top:6px"></div>
+    </div>
+    </div>
+    <div id="pane-cd" class="srcpane" style="display:none" data-avail="0">
+    <div class="panel-h" id="cd-panel-h">Countdown</div>
+    <div id="cd-panel">
+      <select id="cd-mode" style="width:100%" title="Mode">
+        <option value="down">Countdown to zero</option>
+        <option value="up">Count-up timer (live)</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px" id="cd-dur-row">
+        <select id="cd-hour" style="flex:1" title="Hours"></select>
+        <select id="cd-min" style="flex:1" title="Minutes"></select>
+      </div>
+      <input type="text" id="cd-label" value="SERVICE BEGINS IN" style="margin-top:6px" title="On-screen label">
+      <div style="display:flex; gap:6px; margin-top:6px">
+        <button id="cd-start" style="flex:1">Start</button>
+        <button id="cd-stop" style="flex:1">Stop</button>
+      </div>
+      <div class="muted" id="cd-now" style="font-size:11px; margin-top:6px"></div>
+    </div>
+    </div>
+    <div class="panel-h">Companion phone cameras</div>
+    <div id="companion-slots"></div>
+    <button id="companion-addslot" style="margin-top:8px;">New camera slot</button>
+    <div class="muted" style="font-size:12px; margin-top:6px;">Phone opens: <span id="companion-url"></span>?code=… (scan the QR or type the code)</div>
+    <div id="companion-status" class="muted" style="font-size:12px; margin-top:4px;"></div>
+    <div class="panel-h" id="remote-panel-h">Remote control (tab)</div>
+    <div>
+      <div style="display:flex; gap:6px;"><button id="remote-open">Open the remote desk</button><button id="remote-close">Close</button></div>
+      <div style="margin-top:6px;"><span class="code-big" id="remote-code">— — — — — —</span> <span id="remote-status" class="muted" style="font-size:11px;"></span></div>
+      <canvas id="remote-qr" width="140" height="140" style="display:none; border-radius:8px; background:#fff; margin-top:6px;"></canvas>
+      <div class="muted" style="font-size:11px; margin-top:4px; word-break:break-all;" id="remote-url-line"></div>
+      <div class="muted" style="font-size:12px; margin-top:4px;">Tab opens: <span id="remote-url"></span>?code=… (scan the QR or type the code)</div>
+      <div class="muted" style="font-size:11px; margin-top:2px;">The tab watches the show and drives it; this PC keeps the mixing and the stream.</div>
+    </div>
+
+    <div class="panel-h">System log</div>
+    <div id="log"></div>
+  </div>
+  <div class="col" style="text-align:center;">
+    <canvas id="program-canvas" width="1280" height="720"></canvas>
+    <div class="muted" style="margin-top:8px;">PROGRAM</div>
+    <div style="display:flex; gap:10px; margin-top:8px; align-items:flex-start;">
+      <canvas id="preview-canvas" width="640" height="360" style="width:260px; border-radius:8px; background:#0d1020; border:1px solid #26304a;"></canvas>
+      <div class="muted" style="font-size:11px; max-width:230px;">PREVIEW<br>what TAKE puts on air. PRV a source, check it here first, then TAKE.</div>
+    </div>
+    <div class="muted" style="margin-top:14px;">SOURCES &mdash; tap a screen to send it to program</div>
+    <div id="multiview" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; justify-content:center;"></div>
+  </div>
+  <div class="col">
+    <div id="pagebar"></div>
+    <div class="panel-h" data-page="studio">Transition</div>
+    <div class="trans-group">
+      <select id="trans-style" style="flex:1">
+        <option value="cut">Cut · instant switch</option>
+        <option value="dissolve">Dissolve · fade over</option>
+        <option value="wipe">Wipe · edge across</option>
+        <option value="slide-left">Slide · new from right</option>
+        <option value="slide-right">Slide · new from left</option>
+        <option value="slide-up">Slide · new from below</option>
+        <option value="zoom">Zoom · grows in</option>
+        <option value="black">Dip to black</option>
+      </select>
+    </div>
+    <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
+    <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
+    <div class="panel-h" data-page="studio">Audio</div>
+    <label class="muted" style="font-size:12px; display:block;">Master <span id="master-v">90</span>%</label>
+    <input type="range" id="master-fader" min="0" max="100" value="90" style="width:100%"/>
+    <div class="meter" data-meter="master"><b data-peak="master"></b><i></i></div>
+    <select id="monitor-mode" style="margin-top:8px;">
+      <option value="off" selected>Speaker monitor: off (recommended while a mic is live)</option>
+      <option value="on">Speaker monitor: on (headphones)</option>
+    </select>
+    <div class="muted" style="font-size:12px;">Each source row has its own sound bar, fader and M (mute) button.</div>
+    <div class="panel-h" data-page="stream">Graphs</div>
+    <canvas id="stats-graph" width="268" height="100" style="width:100%; border-radius:6px; background:#0d1020;"></canvas>
+    <div class="muted" id="stats-line" style="font-size:11px;">fps — · send —</div>
+    <div class="panel-h" data-page="stream">Broadcast</div>
+    <div class="muted" style="font-size:12px;">Pushes through the free laptop relay (MediaMTX). Setup guide: relay/SETUP.md in the repo.</div>
+    <div id="dest-list" style="margin-top:6px;"></div>
+    <select id="dest-platform" style="margin-top:6px; width:100%" title="Pick your streaming platform, or Custom RTMP for any other server">
+      <option value="custom">Custom RTMP server</option>
+      <option value="youtube">YouTube</option>
+      <option value="facebook">Facebook Live</option>
+      <option value="twitch">Twitch</option>
+      <option value="tiktok">TikTok</option>
+    </select>
+    <input type="text" id="dest-name" placeholder="Name e.g. YouTube" style="margin-top:6px;"/>
+    <div id="dest-manual">
+      <input type="text" id="dest-url" placeholder="rtmp://server/path/stream-key" style="margin-top:6px;"/>
+    </div>
+    <div id="dest-guided" style="display:none">
+      <input type="text" id="dest-server" placeholder="Server URL" style="margin-top:6px; font-size:11px;"/>
+      <input type="text" id="dest-key" placeholder="Stream key — paste from the platform page" style="margin-top:6px;"/>
+      <button id="dest-keypage" style="margin-top:6px; width:100%">Get stream key ↗</button>
+    </div>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <button id="dest-add">Add</button>
+      <button id="relay-pack">Download relay list</button>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; align-items:center;">
+      <button id="go-live">GO LIVE</button>
+      <span id="live-state" class="badge">OFFLINE</span>
+    </div>
+    <input type="text" id="relay-url" style="margin-top:8px; font-size:11px;" title="Relay WHIP URL"/>
+    <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+      <label for="stream-quality" style="font-size:11px; color:#94a3b8;">Stream quality</label>
+      <select id="stream-quality" style="font-size:11px;">
+        <option value="high">High: sharp picture, 2.5 Mbps</option>
+        <option value="light">Light: weak internet, 1.2 Mbps</option>
+      </select>
+    </div>
+    <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+      <label for="net-guard" style="font-size:11px; color:#94a3b8;">Network guard</label>
+      <select id="net-guard" style="font-size:11px;">
+        <option value="auto">Auto: heal and adapt (recommended)</option>
+        <option value="off">Off: fixed quality</option>
+      </select>
+    </div>
+    <div class="panel-h" data-page="studio">Display</div>
+    <button id="display-start">Send program to projector page</button>
+      <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Opens the projector window from this same address. The local exe also carries it to any device on the church WiFi: http://&lt;laptop-ip&gt;:8080/display.html</div>
+    <div id="build-line" style="font-size:11px;color:#64748b;margin-top:10px;"></div>
+    <div class="panel-h" style="margin-top:14px;" data-page="studio">Install as app</div>
+    <button id="install-app">Install ROMNIFLUX as an app</button>
+      <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Its own window on the laptop, its own icon on a phone home screen. No browser bars, and it keeps working offline from the saved shell.</div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Title &amp; on-air text</div>
+    <input type="text" id="ot-title" placeholder="On-air title e.g. Sunday Service" style="font-size:12px;"/>
+    <input type="text" id="ot-sub" placeholder="Sub-line e.g. Dec 6 · Rehoteq Chapel" style="margin-top:6px; font-size:12px;"/>
+    <select id="ot-mode" style="margin-top:6px;">
+      <option value="lower">Lower third (bottom bar)</option>
+      <option value="banner">Top banner</option>
+      <option value="center">Center title</option>
+      <option value="bug">Corner bug (stays on air)</option>
+    </select>
+    <select id="ot-bugpos" style="margin-top:6px; display:none;">
+      <option value="tl">Bug corner: Top left</option>
+      <option value="tr">Bug corner: Top right (below LIVE)</option>
+      <option value="bl">Bug corner: Bottom left</option>
+      <option value="br">Bug corner: Bottom right</option>
+    </select>
+    <label style="display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px;">
+      <input type="checkbox" id="ot-live"/> Show LIVE badge
+    </label>
+    <button id="ot-toggle" style="margin-top:8px;">Show on air</button>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Info ticker</div>
+    <textarea id="ticker-text" rows="3" placeholder="One announcement per line, scrolls live on air" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"></textarea>
+    <select id="ticker-speed" style="margin-top:6px;">
+      <option value="70">Slow crawl</option>
+      <option value="110" selected>Normal crawl</option>
+      <option value="170">Fast crawl</option>
+    </select>
+    <button id="ticker-toggle" style="margin-top:8px;">Show ticker</button>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Channel bars (news style)</div>
+    <select id="news-topbar" style="margin-top:6px;">
+      <option value="off" selected>Top channel bar: off</option>
+      <option value="show">Top channel bar: show</option>
+    </select>
+    <input id="news-topbar-name" placeholder="Channel name e.g. Rehoteq TV" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <input id="news-topbar-sub" placeholder="Sub-line e.g. Church Live Production" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="news-plate" style="margin-top:6px;">
+      <option value="flat" selected>Name plate: flat bar</option>
+      <option value="plate">Name plate: news plate (badge on the left)</option>
+    </select>
+    <select id="news-greet" style="margin-top:6px;">
+      <option value="off" selected>Greetings strip: off</option>
+      <option value="show">Greetings strip: show</option>
+    </select>
+    <input id="news-greet-text" placeholder="Greeting e.g. Season's Greetings" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="news-site" style="margin-top:6px;">
+      <option value="off" selected>Website bar: off</option>
+      <option value="show">Website bar: show</option>
+    </select>
+    <input id="news-site-text" placeholder="Website e.g. www.rehoteq.com" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;">
+    <select id="ticker-label" style="margin-top:6px;">
+      <option value="INFO" selected>News ticker label: INFO</option>
+      <option value="BREAKING NEWS">News ticker label: BREAKING NEWS</option>
+      <option value="LIVE NOW">News ticker label: LIVE NOW</option>
+      <option value="NOW STREAMING">News ticker label: NOW STREAMING</option>
+    </select>
+    <select id="bg-ticker" style="margin-top:6px;"></select>
+    <div class="muted" style="font-size:11px; margin-top:4px;">The bars stack on air: the channel name runs across the top; the website bar, greetings strip and ticker pile up from the bottom. Titles, logo and captions lift above them.</div>
+    <div class="panel-h" id="cap-panel-h" style="margin-top:14px;" data-page="caps">Captions (AI live)</div>
+    <div id="cap-panel">
+      <select id="cap-lang" style="width:100%;">
+        <option value="yo" selected>Spoken language: Yoruba</option>
+        <option value="en">Spoken language: English</option>
+        <option value="ha">Spoken language: Hausa</option>
+        <option value="ig">Spoken language: Igbo</option>
+      </select>
+      <select id="cap-engine" style="margin-top:6px;">
+        <option value="gemini" selected>Gemini engine (best for Yoruba)</option>
+        <option value="browser">Browser engine (free, instant)</option>
+      </select>
+      <div id="cap-key-row" style="margin-top:6px;">
+        <select id="cap-model" style="width:100%;">
+          <option value="gemini-3.5-flash-lite" selected>Gemini model: 3.5 Flash Lite (fastest)</option>
+          <option value="gemini-3.5-flash">Gemini model: 3.5 Flash</option>
+          <option value="gemini-3.1-flash-lite">Gemini model: 3.1 Flash Lite</option>
+          <option value="gemini-flash-latest">Gemini model: Flash latest</option>
+        </select>
+        <input type="password" id="cap-key" placeholder="Gemini API key (free at aistudio.google.com)" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"/>
+        <div class="muted" style="font-size:11px; margin-top:3px;">The key stays on this laptop only. Get one free at aistudio.google.com</div>
+      </div>
+      <select id="cap-listen" style="margin-top:8px;">
+        <option value="mic" selected>Captions listen to: laptop microphone</option>
+        <option value="mix">Captions listen to: the program mix (what airs)</option>
+      </select>
+      <button id="cap-toggle" style="margin-top:8px;">Start captions</button>
+      <button id="cap-test" style="margin-left:6px;">Test caption</button>
+      <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
+    </div>
+    <div class="panel-h" id="slides-panel-h" style="margin-top:14px;" data-page="slides">Slides (photo show)</div>
+    <div id="slides-panel">
+      <button id="slides-add">Add photos</button>
+      <input type="file" id="slides-file" accept="image/*" multiple style="display:none" />
+      <div id="slides-strip" style="margin-top:8px;"></div>
+      <select id="slides-auto" style="margin-top:8px; width:100%;">
+        <option value="0" selected>Slide show: manual</option>
+        <option value="5">Slide show: change every 5 seconds</option>
+        <option value="10">Slide show: change every 10 seconds</option>
+        <option value="15">Slide show: change every 15 seconds</option>
+        <option value="30">Slide show: change every 30 seconds</option>
+        <option value="60">Slide show: change every 60 seconds</option>
+      </select>
+      <div style="margin-top:8px;">
+        <button id="slides-prev">&#9664; Prev</button>
+        <button id="slides-next" style="margin-left:6px;">Next &#9654;</button>
+        <button id="slides-onair" style="margin-left:6px;">ON AIR</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:6px;">The slideshow sits in the Sources list; Fill, Zoom and ROT work on it there like any screen.</div>
+    </div>
+    <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;" data-page="cams">Camera desk (PTZ)</div>
+    <div id="ptz-panel">
+      <select id="ptz-cam" style="width:100%;"></select>
+      <div id="ptz-add" style="display:none; margin-top:6px;">
+        <input type="text" id="ptz-name" placeholder="Camera name, e.g. Pulpit cam" style="width:100%; font-size:12px;"/>
+        <input type="text" id="ptz-host" placeholder="Camera IP, e.g. 192.168.1.50" style="width:100%; margin-top:6px; font-size:12px;"/>
+        <input type="text" id="ptz-port" placeholder="VISCA port (leave empty for 5678)" style="width:100%; margin-top:6px; font-size:12px;"/>
+        <div class="muted" style="font-size:11px; margin-top:3px;">Switch VISCA over IP on in the camera's own network menu first.</div>
+        <button id="ptz-save-cam" style="margin-top:6px;">Save camera</button>
+        <button id="ptz-cancel-cam" style="margin-left:6px;">Cancel</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button id="ptz-add-btn" style="flex:1;">Add camera</button>
+        <button id="ptz-del" style="flex:1;">Remove camera</button>
+      </div>
+      <select id="ptz-speed" style="margin-top:6px;">
+        <option value="2">Slow glide</option>
+        <option value="8" selected>Normal speed</option>
+        <option value="16">Fast swing</option>
+      </select>
+      <div class="ptz-pad">
+        <span></span><button data-ptz="up">&#9650;</button><span></span>
+        <button data-ptz="left">&#9664;</button><button data-ptz="stop">&#9632;</button><button data-ptz="right">&#9654;</button>
+        <span></span><button data-ptz="down">&#9660;</button><span></span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <button data-ptzzoom="out" style="flex:1;">Zoom &minus;</button>
+        <button data-ptzzoom="stop" style="flex:1;">Stop</button>
+        <button data-ptzzoom="in" style="flex:1;">Zoom +</button>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center;">
+        <select id="ptz-preset" style="flex:1;">
+          <option value="1">Preset 1</option>
+          <option value="2">Preset 2</option>
+          <option value="3">Preset 3</option>
+          <option value="4">Preset 4</option>
+          <option value="5">Preset 5</option>
+          <option value="6">Preset 6</option>
+          <option value="7">Preset 7</option>
+          <option value="8">Preset 8</option>
+          <option value="9">Preset 9</option>
+        </select>
+        <button id="ptz-preset-save">Save</button>
+        <button id="ptz-preset-go">Show</button>
+      </div>
+      <button id="ptz-home" style="margin-top:6px;">Send camera home</button>
+      <div class="panel-h" style="margin-top:10px;">AI auto-frame</div>
+      <select id="af-cam" style="width:100%; margin-top:6px;"></select>
+      <select id="af-mode" style="margin-top:6px;">
+        <option value="0">Auto-frame: off</option>
+        <option value="1">Auto-frame: on</option>
+      </select>
+      <div class="muted" style="font-size:11px; margin-top:3px;">Watches the picture and glides the zoom to keep the main person framed. Uses the Captions Gemini key. For phone and fixed cameras.</div>
+      <input type="text" id="ptz-bridge" placeholder="Bridge address (default http://localhost:8091)" style="width:100%; margin-top:6px; font-size:11px; background:#0b1020; color:#94a3b8; border:1px solid #1e293b; border-radius:6px; padding:5px; box-sizing:border-box;"/>
+      <div><span id="ptz-status" class="muted" style="font-size:11px;"></span></div>
+    </div>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Up Next</div>
+    <input type="text" id="upnext-text" placeholder="What's next e.g. Choir Ministration" style="font-size:12px;"/>
+    <select id="upnext-hold" style="margin-top:6px;">
+      <option value="8000">Show for 8 seconds</option>
+      <option value="15000">Show for 15 seconds</option>
+      <option value="0">Stay until I hide it</option>
+    </select>
+    <button id="upnext-show" style="margin-top:6px;">Show Up Next</button>
+    <div class="panel-h" style="margin-top:14px;" data-page="onair">Church logo</div>
+    <button id="logo-pick" style="margin-top:6px;">Choose logo file</button>
+    <span id="logo-name" style="margin-left:6px; font-size:11px; color:#94a3b8;">No file chosen</span>
+    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"/>
+    <select id="logo-pos" style="margin-top:6px;">
+      <option value="bottom-right" selected>Bottom right</option>
+      <option value="bottom-left">Bottom left</option>
+      <option value="top-right">Top right</option>
+      <option value="top-left">Top left</option>
+    </select>
+    <label style="display:flex; gap:8px; align-items:center; margin-top:6px; font-size:12px;">Size
+      <input type="range" id="logo-size" min="4" max="20" value="10" style="flex:1;"/>
+    </label>
+    <select id="logo-spin" style="margin-top:6px;">
+      <option value="0" selected>Still</option>
+      <option value="1">Slow spin</option>
+    </select>
+    <button id="logo-toggle" style="margin-top:8px;">Show logo</button>
+  </div>
+</main>
+<div class="bus">
+  <button id="take-btn">TAKE</button>
+  <input type="range" id="tbar" min="0" max="1000" value="0"/>
+  <span class="muted" style="font-size:12px;">T-bar: drag for manual transitions</span>
+</div>
+<script src="vendor/qrcode.js"></script>
+<script src="src/engine/season.js?v=2"></script>
+<script src="src/engine/backdrops.js?v=1"></script>
+<script type="module" src="src/main.js?v=87"></script>
+<div id="hymn-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
+    <input id="hymn-search" type="text" placeholder="Search by number or words — e.g. 74, or rejoice, or dariji"/>
+    <div id="hymn-results"></div>
+    <button id="hymn-close">Close</button>
+  </div>
+</div>
+<div id="bible-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Bible <span class="muted" style="text-transform:none">KJV + Bibeli Mim&#7885; &#183; offline after first load</span></div>
+    <div class="bible-selects">
+      <select id="bible-book"></select>
+      <select id="bible-chap" style="max-width:90px"></select>
+    </div>
+    <input id="bible-verses" type="text" placeholder="Verses e.g. 16-21 (leave empty for the whole chapter)"/>
+    <div id="bible-status"></div>
+    <div style="display:flex; gap:8px">
+      <button id="bible-add">Add to program</button>
+      <button id="bible-close">Close</button>
+    </div>
+  </div>
+</div>
+<div id="edit-overlay" class="overlay">
+  <div class="overlay-card">
+    <div class="panel-h" style="margin:0">Edit this page <span class="muted" style="text-transform:none">fix the words before it goes on air</span></div>
+    <textarea id="edit-text" rows="10"></textarea>
+    <div class="muted" style="font-size:11px">A line with only --- separates the Yoruba block from the English one. Lines starting with a number keep that verse number on the Bible board.</div>
+    <div style="display:flex; gap:8px">
+      <button id="edit-save">Save</button>
+      <button id="edit-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

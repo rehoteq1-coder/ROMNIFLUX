@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>ROMNIFLUX Display — projector</title>
+<style>
+  body { margin:0; background:#000; display:grid; place-items:center; min-height:100vh; overflow:hidden; }
+  canvas { width:100vw; max-height:100vh; object-fit:contain; }
+  #badge { position:fixed; top:10px; left:12px; z-index:9; color:#fff; font:12px/1.4 monospace;
+           background:#b91c1c; padding:4px 10px; border-radius:6px; opacity:.92; max-width:92vw; }
+  #badge.live { background:#0f766e; }
+  #fsbtn { position:fixed; top:10px; right:12px; z-index:9; color:#fff; font:12px monospace;
+           background:#1e1b4b; border:1px solid #4c1d95; padding:4px 10px; border-radius:6px;
+           cursor:pointer; opacity:.85; }
+  #fsbtn:hover { opacity:1; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Dancing+Script:wght@700&family=Great+Vibes&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+</head>
+<body>
+<canvas id="out" width="1280" height="720"></canvas>
+<div id="badge">WAITING — open the projector from the studio's "Send program to projector page" button</div>
+<script src="src/engine/backdrops.js?v=1"></script>
+<script type="module">
+import './src/engine/season.js';
+/* ROMNIFLUX projector page.
+   Two modes arrive:
+   - board mode: the studio describes what is on program as DATA and this page
+     renders it itself. Verse, hymn and message changes land in well under a
+     second with no video encoding in the middle.
+   - video mode: cameras travel as JPEG frames, as before.
+   State arrives on the same-browser channel and from the local exe bridge,
+   so the projector works on a second device on the church LAN too. */
+const g = document.getElementById('out').getContext('2d');
+const badge = document.getElementById('badge');
+const W = 1280, H = 720;
+let frameLast = 0, state = null, stateTs = 0, badgeLive = false, badgeText = '';
+let logoCache = { key: '', img: null };
+const F = (size, weight = 700) => `${weight} ${size}px "Segoe UI", Arial, sans-serif`;
+
+/* News dress: the bottom bars stack from the screen bottom upward (website
+   bar, greetings strip, ticker on top of them) and the channel bar sits at
+   the top, exactly as the studio draws them. */
+function bottomLift() {
+  let l = 0;
+  if (state && state.ticker && (state.ticker.text || '').split('\n').some(x => x.trim())) l += 64;
+  if (state && state.greet && (state.greet.text || '').trim()) l += 78;
+  if (state && state.site && (state.site.text || '').trim()) l += 48;
+  return l;
+}
+function belowTicker() {
+  let l = 0;
+  if (state && state.site && (state.site.text || '').trim()) l += 48;
+  if (state && state.greet && (state.greet.text || '').trim()) l += 78;
+  return l;
+}
+function topLift() {
+  if (!(state && state.topbar && (state.topbar.name || '').trim())) return 0;
+  return (state.topbar.sub || '').trim() ? 100 : 76;
+}
+
+function setBadge(live, text) {
+  if (badgeLive === live && badgeText === text) return;
+  badgeLive = live; badgeText = text;
+  badge.classList.toggle('live', live);
+  badge.textContent = text;
+}
+function updateBadge() {
+  const now = Date.now();
+  const stateFresh = state && now - stateTs < 3500;
+  if (stateFresh && state.mode === 'board') setBadge(true, 'LIVE — instant text (studio connected)');
+  else if (now - frameLast < 3500) setBadge(true, 'LIVE — studio connected (video)');
+  else if (stateFresh && state.mode === 'video') setBadge(false, 'WAITING — video link loading, keep the studio page open');
+  else setBadge(false, 'WAITING — open the projector from the studio\'s "Send program to projector page" button');
+}
+function drawBitmap(bmp) { g.drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); frameLast = Date.now(); updateBadge(); }
+
+function fit(text, weight, size, maxW) {
+  g.font = F(size, weight);
+  while (size > 14 && g.measureText(text).width > maxW) { size -= 2; g.font = F(size, weight); }
+  return size;
+}
+
+/* --- board painters, mirrors of the studio engines --- */
+function paintBoard(b) {
+  if (!(window.Season && Season.paintBoardBg(g, W, H))) {
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#4C1D95'); bg.addColorStop(0.55, '#251266'); bg.addColorStop(1, '#1E1B4B');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, 0, W, 4);
+  g.textBaseline = 'top'; g.textAlign = 'left';
+  const pad = 70;
+  if (b.kind === 'hymn') {
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(46); g.textAlign = 'center';
+      g.fillText('Hymn display', W / 2, H / 2 - 30);
+      g.font = F(24, 400); g.fillText('Pick a hymn to put it on this board', W / 2, H / 2 + 24);
+      g.textAlign = 'left'; return;
+    }
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(62, 800); g.fillText('HYMN ' + b.no, pad, 46);
+    if (b.se) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.se, W - pad, 62); g.textAlign = 'left'; }
+    g.fillStyle = '#ffffff'; g.font = F(36, 700); g.fillText(b.title, pad + 280, 56);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 3);
+    const bodyTop = 150, bodyBot = H - 84, n = b.blocks.length;
+    const perBlock = (bodyBot - bodyTop - (n - 1) * 26) / Math.max(n, 1);
+    let y = bodyTop;
+    b.blocks.forEach((blk, i) => {
+      if (blk.label) {
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = F(22, 700); g.fillText(blk.label, pad, y); y += 34;
+      }
+      g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
+    g.fillStyle = blk.color; g.font = F(blk.size);
+      g.textAlign = blk.align || 'left';
+      const bx = g.textAlign === 'center' ? W / 2 : (g.textAlign === 'right' ? W - pad : pad);
+      for (const l of blk.lines) { g.fillText(l, bx, y); y += blk.size * 1.42; }
+      g.textAlign = 'left'; g.shadowBlur = 0;
+      y = bodyTop + perBlock + (n > 1 ? 26 : 0);
+      if (i === 1) y = bodyTop + perBlock + 26;
+    });
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(22, 500); g.fillText(b.pageLabel, pad, H - 58);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+  } else if (b.kind === 'bible') {
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(46); g.textAlign = 'center';
+      g.fillText('Bible display', W / 2, H / 2 - 30);
+      g.font = F(24, 400); g.fillText('Pick a passage to put it on this board', W / 2, H / 2 + 24);
+      g.textAlign = 'left'; return;
+    }
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(58, 800); g.fillText(b.ref, pad, 46);
+    if (b.label) { g.fillStyle = '#9ba3bc'; g.font = F(20, 500); g.textAlign = 'right'; g.fillText(b.label, W - pad, 60); g.textAlign = 'left'; }
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 118, W - pad * 2, 3);
+    let y = 150;
+    for (const r of b.rows) {
+      const size = r.size;
+      if (r.n != null) {
+        g.fillStyle = 'rgba(125,227,255,0.9)'; g.font = F(Math.round(size * 0.55), 800);
+        g.fillText(String(r.n), pad, y + Math.round((size - size * 0.55) / 2));
+      }
+      g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
+      g.fillStyle = r.color; g.font = F(size);
+      const bx = pad + 46;
+      for (const l of r.lines) { g.fillText(l, bx, y); y += size * 1.42; }
+      g.shadowBlur = 0; y += 16;
+    }
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(22, 500); g.fillText(b.pageLabel, pad, H - 58);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+  } else if (b.kind === 'msg') {
+    g.fillStyle = window.Season ? Season.accent : '#00d4ff'; g.font = F(26, 800); g.fillText('SPECIAL MESSAGE', pad, 44);
+    g.fillStyle = window.Season ? Season.soft : 'rgba(0,212,255,0.35)'; g.fillRect(pad, 92, W - pad * 2, 2);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = F(18, 700); g.textAlign = 'right';
+    g.fillText('ROMNIFLUX', W - pad, H - 56); g.textAlign = 'left';
+    if (b.empty) {
+      g.fillStyle = '#9ba3bc'; g.font = F(30); g.textAlign = 'center';
+      g.fillText('Type the message in the Special message panel', W / 2, H / 2 - 20);
+      g.textAlign = 'left'; return;
+    }
+    const bodyTop = 130, bodyBot = H - 90, bodyH = bodyBot - bodyTop;
+    const size = b.size, al = b.align || 'center';
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8;
+    g.fillStyle = '#ffffff'; g.font = F(size);
+    g.textAlign = al;
+    const bx = al === 'center' ? W / 2 : (al === 'right' ? W - pad : pad);
+    const hgt = b.lines.length * size * 1.42;
+    let y = bodyTop + Math.max(0, (bodyH - hgt) / 2);
+    for (const l of b.lines) { g.fillText(l, bx, y); y += size * 1.42; }
+    g.shadowBlur = 0; g.textAlign = 'left';
+  }
+}
+
+function paintOverlay(t) {
+  if (t.live) {
+    const w = 148, hgt = 52, x = W - w - 26, y = 24;
+    g.fillStyle = 'rgba(185,28,28,.94)'; g.beginPath(); g.roundRect(x, y, w, hgt, 10); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + 30, y + hgt / 2, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.font = F(30, 'bold'); g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('LIVE', x + 52, y + hgt / 2 + 1);
+    g.textBaseline = 'alphabetic';
+  }
+  const title = (t.title || '').trim(), sub = (t.sub || '').trim();
+  if (!title && !sub) return;
+  if (t.mode === 'center') {
+    const bh = 84 + (sub ? 44 : 0), y0 = H / 2 - bh / 2;
+    const gr = g.createLinearGradient(W * 0.5 - W * 0.36, 0, W * 0.5 + W * 0.36, 0);
+    const _a = window.Season ? Season.cur().barA : 'rgba(30,27,75,';
+    gr.addColorStop(0, _a + '0)'); gr.addColorStop(0.18, _a + '.82)');
+    gr.addColorStop(0.82, _a + '.82)'); gr.addColorStop(1, _a + '0)');
+    g.fillStyle = gr; g.fillRect(0, y0, W, bh);
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(W / 2 - 90, y0 + bh - 6, 180, 4);
+    if (title) {
+      fit(title, 'bold', 52, W * 0.62);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center';
+      g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10;
+      g.fillText(title, W / 2, y0 + 58); g.shadowBlur = 0;
+    }
+    if (sub) {
+      fit(sub, '600', 28, W * 0.6);
+      g.fillStyle = window.Season ? Season.sub : '#a5b4fc'; g.textAlign = 'center'; g.fillText(sub, W / 2, y0 + 100);
+    }
+    g.textAlign = 'left'; return;
+  }
+  if (t.mode === 'lower' && state.plate && title) {
+    /* News plate: the church logo (or gold initials) in a badge square, the
+       name on a blue banner beside it, a small LIVE NOW chip on top. */
+    const pad = 24, lift = bottomLift();
+    const badge = 92, gap = 14, bannerH = 84, y0 = H - bannerH - pad - lift;
+    fit(title, 'bold', 44, W * 0.56);
+    const tw = g.measureText(title).width;
+    const bx = pad, by = y0 + (bannerH - badge) / 2;
+    g.fillStyle = 'rgba(8,10,26,.92)';
+    g.beginPath(); g.roundRect(bx, by, badge, badge, 12); g.fill();
+    g.lineWidth = 3; g.strokeStyle = window.Season ? Season.edge : '#22d3ee'; g.stroke();
+    const limg = logoCache.img && logoCache.img.complete && logoCache.img.width ? logoCache.img : null;
+    if (limg) {
+      const ih = badge - 22, iw = Math.min(badge - 22, ih * (limg.width / limg.height));
+      g.drawImage(limg, bx + (badge - iw) / 2, by + (badge - ih) / 2, iw, ih);
+    } else {
+      const words = title.split(/\s+/).filter(Boolean).slice(0, 2).map(w => (w[0] || '')).join('');
+      g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.font = F(34, 'bold');
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(words || 'TV', bx + badge / 2, by + badge / 2);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    }
+    const bxx = bx + badge + gap, skew = 26, bwd = Math.max(140, tw + 46);
+    const gr2 = g.createLinearGradient(bxx, y0, bxx, y0 + bannerH);
+    gr2.addColorStop(0, 'rgba(37,99,235,.96)'); gr2.addColorStop(1, 'rgba(29,78,216,.96)');
+    g.fillStyle = gr2;
+    g.beginPath();
+    g.moveTo(bxx, y0); g.lineTo(bxx + bwd, y0); g.lineTo(bxx + bwd - skew, y0 + bannerH); g.lineTo(bxx, y0 + bannerH);
+    g.closePath(); g.fill();
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(bxx, y0, 5, bannerH);
+    g.fillStyle = '#ffffff';
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+    g.fillText(title, bxx + 20, y0 + bannerH / 2 + 15);
+    g.shadowBlur = 0;
+    if (t.live) {
+      g.font = F(18, 'bold');
+      const chw = 100, chh = 30;
+      g.fillStyle = 'rgba(220,38,38,.96)';
+      g.beginPath(); g.roundRect(bxx, y0 - chh - 6, chw, chh, 8); g.fill();
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('LIVE NOW', bxx + chw / 2, y0 - chh / 2 - 6);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    }
+    return;
+  }
+  const top = t.mode === 'banner';
+  const barH = 96 + (sub ? 34 : 0), y0 = top ? topLift() : H - barH - bottomLift();
+  const gr = g.createLinearGradient(0, y0, 0, y0 + barH);
+  const _sa = window.Season ? Season.cur().barA : 'rgba(30,27,75,', _sb = window.Season ? Season.cur().barB : 'rgba(76,29,149,';
+  gr.addColorStop(0, top ? _sa + '.88)' : _sb + '.86)');
+  gr.addColorStop(1, top ? _sb + '.86)' : _sa + '.88)');
+  g.fillStyle = gr; g.fillRect(0, y0, W * 0.62, barH);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, top ? 0 : y0, 8, barH);
+  if (title) {
+    fit(title, 'bold', 44, W * 0.56);
+    g.fillStyle = '#ffffff'; g.textAlign = 'left';
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+    g.fillText(title, 36, y0 + (top ? 56 : 62)); g.shadowBlur = 0;
+  }
+  if (sub) {
+    fit(sub, '600', 26, W * 0.56);
+    g.fillStyle = window.Season ? Season.sub : '#7dd3fc'; g.textAlign = 'left'; g.fillText(sub, 36, y0 + (top ? 90 : 100));
+  }
+  g.textBaseline = 'alphabetic';
+}
+
+function paintTicker(tk) {
+  const items = (tk.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!items.length) return;
+  const h = 64, y0 = H - h - belowTicker();
+  const msg = items.join('      \u2022      ');
+  g.save();
+  const _t = window.Season ? Season.cur() : null;
+  const B = window.Backdrops ? Backdrops.paintBar(g, 0, y0, W, h, 'ticker') : null;
+  g.fillStyle = B ? B.bar : (_t ? _t.tickerBg : 'rgba(10,10,28,.88)'); g.fillRect(0, y0, W, h);
+  g.fillStyle = B ? B.accent : (window.Season ? Season.edge : '#22d3ee'); g.fillRect(0, y0, W, 3);
+  g.font = F(26, 'bold');
+  const label = tk.label || 'INFO';
+  const lw = Math.max(96, g.measureText(label).width + 36);
+  g.fillStyle = B ? B.chip : (_t ? _t.tickerChip : 'rgba(76,29,149,.95)'); g.fillRect(0, y0 + 3, lw, h - 3);
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, lw / 2, y0 + h / 2 + 1);
+  g.font = F(32, 600); g.textAlign = 'left';
+  const gap = 160;
+  const tw = g.measureText(msg).width + gap;
+  const speed = Number(tk.speed) || 110;
+  const off = (performance.now() / 1000 * speed) % tw;
+  g.beginPath(); g.rect(lw, y0, W - lw, h); g.clip();
+  let x = W - off;
+  while (x < W) { g.fillText(msg, x, y0 + h / 2 + 1); x += tw; }
+  g.restore();
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintTopBar(t) {
+  const name = (t.name || '').trim();
+  if (!name) return;
+  const sub = (t.sub || '').trim();
+  const h = sub ? 100 : 76;
+  const S = window.Season ? Season.cur() : null;
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, S ? S.barA + '.92)' : 'rgba(15,18,40,.92)');
+  gr.addColorStop(1, 'rgba(8,10,26,.95)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, h - 4, W, 4);
+  let fs = 40;
+  const fam = 'Georgia, "Times New Roman", serif';
+  g.font = `700 ${fs}px ${fam}`;
+  while (fs > 22 && g.measureText(name).width > W * 0.8) { fs -= 2; g.font = `700 ${fs}px ${fam}`; }
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 8;
+  g.fillText(name, W / 2, sub ? 48 : 50);
+  g.shadowBlur = 0;
+  if (sub) {
+    fs = 22; g.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
+    while (fs > 14 && g.measureText(sub).width > W * 0.8) { fs -= 2; g.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; }
+    g.fillStyle = window.Season ? Season.edge : '#22d3ee';
+    g.fillText(sub, W / 2, 84);
+  }
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintGreet(t) {
+  const text = (t.text || '').trim();
+  if (!text) return;
+  const siteH = (state.site && (state.site.text || '').trim()) ? 48 : 0;
+  const h = 78, y0 = H - siteH - h;
+  const S = window.Season ? Season.cur() : null;
+  const gr = g.createLinearGradient(0, y0, 0, y0 + h);
+  gr.addColorStop(0, 'rgba(30,58,138,.94)'); gr.addColorStop(1, 'rgba(23,37,84,.96)');
+  g.fillStyle = gr; g.fillRect(0, y0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
+  let fs = 46;
+  const fam = '"Great Vibes", "Dancing Script", "Segoe Script", cursive';
+  g.font = `${fs}px ${fam}`;
+  while (fs > 24 && g.measureText(text).width > W * 0.7) { fs -= 2; g.font = `${fs}px ${fam}`; }
+  g.fillStyle = '#ffffff';
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, y0 + h / 2 + 2);
+  g.shadowBlur = 0;
+  g.font = F(26);
+  g.fillStyle = '#bfdbfe';
+  g.fillText('\u2744', W * 0.10, y0 + h / 2 + 2); g.fillText('\u2744', W * 0.90, y0 + h / 2 + 2);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintSite(t) {
+  const text = (t.text || '').trim();
+  if (!text) return;
+  const h = 48, y0 = H - h;
+  g.fillStyle = 'rgba(8,10,26,.94)'; g.fillRect(0, y0, W, h);
+  g.fillStyle = window.Season ? Season.edge : '#22d3ee'; g.fillRect(0, y0, W, 3);
+  g.fillStyle = '#e2e8f0'; g.font = F(24, 600);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, y0 + h / 2 + 1);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+
+function paintLogo(logo) {
+  if (!logo.data) return;
+  if (logoCache.key !== logo.data) {
+    const img = new Image();
+    img.src = logo.data;
+    logoCache = { key: logo.data, img };
+  }
+  const img = logoCache.img;
+  if (!img.complete || !img.width) return;
+  const sc = H / 720;
+  const frac = Math.min(20, Math.max(4, Number(logo.size) || 10)) / 100;
+  const h2 = H * frac;
+  let w2 = h2 * (img.width / img.height);
+  if (w2 > h2 * 3) w2 = h2 * 3;
+  const pad = Math.round(24 * sc);
+  const lift = Math.round(bottomLift() * sc);
+  let x, y;
+  if (logo.pos === 'bottom-left') { x = pad; y = H - h2 - pad - lift; }
+  else if (logo.pos === 'top-left') { x = pad; y = pad + Math.round(topLift() * sc); }
+  else if (logo.pos === 'top-right') { x = W - w2 - pad; y = pad + Math.round(topLift() * sc) + (state.overlay && state.overlay.live ? Math.round(60 * sc) : 0); }
+  else { x = W - w2 - pad; y = H - h2 - pad - lift; }
+  g.save(); g.globalAlpha = 0.95;
+  g.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
+  g.restore();
+}
+
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  const now = Date.now();
+  const stateFresh = state && now - stateTs < 4000;
+  if (stateFresh && state.mode === 'board') {
+    if (state.board) paintBoard(state.board); else drawStandby();
+    if (state.overlay) paintOverlay(state.overlay);
+    if (state.ticker) paintTicker(state.ticker);
+    if (state.topbar) paintTopBar(state.topbar);
+    if (state.greet) paintGreet(state.greet);
+    if (state.site) paintSite(state.site);
+    if (state.logo) paintLogo(state.logo);
+    updateBadge();
+  } else if (stateFresh && state.mode === 'none') {
+    drawStandby(); updateBadge();
+  }
+  /* video mode: JPEG frames keep drawing themselves as they arrive */
+}
+function drawStandby() {
+  g.fillStyle = '#0a0a1c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3f3f6b'; g.font = F(34, 'bold'); g.textAlign = 'center';
+  g.fillText('STANDBY — nothing on program', W / 2, H / 2 - 10);
+  g.font = F(20, 400);
+  g.fillText('The studio laptop is connected', W / 2, H / 2 + 30);
+  g.textAlign = 'left';
+}
+renderLoop();
+setInterval(updateBadge, 1000);
+
+/* State path 1: same-browser channel */
+let ch = null;
+try { ch = new BroadcastChannel('romniflux_display'); } catch (e) {}
+if (ch) ch.onmessage = async (e) => {
+  const p = e.data;
+  if (p.type === 'state') { state = p.state; stateTs = Date.now(); updateBadge(); return; }
+  if (p.type !== 'frame') return;
+  lastBcDraw = Date.now();
+  try {
+    if (p.blob) drawBitmap(await createImageBitmap(p.blob));
+    else if (p.data) {
+      const img = new Image();
+      img.onload = () => { g.drawImage(img, 0, 0); frameLast = Date.now(); updateBadge(); };
+      img.src = p.data;
+    }
+  } catch (err) {}
+};
+
+/* Paths 2/3: the local exe bridge — works across devices on the church LAN */
+const bases = [];
+if (location.origin !== 'http://localhost:8080') bases.push('http://localhost:8080');
+bases.push(location.origin);
+let frameSrc = null, stateSrc = null, lastBcDraw = 0, lastSeq = 0;
+async function pollState() {
+  if (!stateSrc) {
+    for (const b of bases) {
+      try {
+        const r = await fetch(b + '/display/state', { cache: 'no-store' });
+        if (r.ok) { const t = await r.text(); if (t.length > 5) { state = JSON.parse(t); stateSrc = b; stateTs = Date.now(); updateBadge(); break; } }
+      } catch (e) {}
+    }
+  } else {
+    try {
+      const r = await fetch(stateSrc + '/display/state', { cache: 'no-store' });
+      if (r.ok) {
+        const t = await r.text();
+        if (t.length > 5) { state = JSON.parse(t); stateTs = Date.now(); updateBadge(); }
+      } else stateSrc = null;
+    } catch (e) { stateSrc = null; }
+  }
+  setTimeout(pollState, stateSrc ? 300 : 2000);
+}
+pollState();
+
+/* The exe long-polls: GET /display/frame?seq=N holds until a frame newer
+   than N is stored (max 1s), so a new frame lands the moment it is pushed.
+   Frames from the same-browser channel are always preferred: a bridge frame
+   is only drawn when the channel has been quiet for 300ms, so a slow HTTP
+   frame can never drag a fresh picture backwards. */
+async function poll() {
+  if (!frameSrc) {
+    for (const b of bases) {
+      try {
+        const r = await fetch(b + '/display/frame?seq=0', { cache: 'no-store' });
+        if (r.ok && (await r.blob()).size > 100) { frameSrc = b; break; }
+      } catch (e) {}
+    }
+  }
+  if (frameSrc) {
+    try {
+      const r = await fetch(frameSrc + '/display/frame' + (lastSeq ? '?seq=' + lastSeq : ''), { cache: 'no-store' });
+      if (r.ok) {
+        const sq = parseInt(r.headers.get('X-Frame-Seq') || '0', 10);
+        const blob = await r.blob();
+        if (sq) lastSeq = sq;
+        if (blob.size > 100 && Date.now() - lastBcDraw > 300) drawBitmap(await createImageBitmap(blob));
+      } else frameSrc = null;
+    } catch (e) { frameSrc = null; }
+  }
+  setTimeout(poll, frameSrc ? 10 : 1500);
+}
+poll();
+</script>
+<button id="fsbtn">&#9974; Full screen</button>
+<script>
+/* Full screen: one tap (or double-click anywhere) fills whatever screen this
+   window is on, so the projector shows only the feed with no browser frame. */
+const fsbtn = document.getElementById('fsbtn');
+function toggleFs() {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+  else { document.documentElement.requestFullscreen().catch(() => {}); }
+}
+fsbtn.onclick = toggleFs;
+document.addEventListener('dblclick', toggleFs);
+document.addEventListener('fullscreenchange', () => { fsbtn.style.display = document.fullscreenElement ? 'none' : 'block'; });
+</script>
+</body>
+</html>
