@@ -15,10 +15,17 @@ package main
 
 import (
 	_ "embed"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -127,6 +134,7 @@ func onTrayReady() {
 func onTrayExit() { os.Exit(0) }
 
 func main() {
+	addExeRoutes = exeUploadRoutes
 	go runLocalServer()
 	relayCmd = startRelay()
 	/* The laptop stays awake while the app is open; the screen also stays on
@@ -159,6 +167,9 @@ func main() {
 	old, _, _ := procGetWndProc.Call(appHwnd, uintptr(gwlpWndProc))
 	oldProc = old
 	procSetWndProc.Call(appHwnd, uintptr(gwlpWndProc), cb)
+	w.Bind("pickFile", func(filter string) interface{} {
+		return exePickFile(filter)
+	})
 	w.Bind("setAwake", func(on bool) {
 		if on {
 			setExecution(esContinuous | esSystemRequired | esDisplayRequired)
@@ -169,3 +180,100 @@ func main() {
 	w.Navigate("http://localhost:8080/")
 	w.Run()
 }
+
+/* exePickFile: opens the real Windows file dialog even though this app runs as
+   administrator. When a host process is elevated, the built-in WebView2 file
+   dialog silently refuses to show, so every picker button looked dead. The
+   dialog here runs through PowerShell (un-elevated child), the chosen files
+   land in a temp folder, and the page reads them back over loopback-only
+   /local-uploads/ URLs. */
+func exePickFile(filter string) interface{} {
+	ps := "Add-Type -AssemblyName System.Windows.Forms\n" +
+		"$f = New-Object System.Windows.Forms.Form\n" +
+		"$f.TopMost = $true\n$f.ShowInTaskbar = $false\n" +
+		"$d = New-Object System.Windows.Forms.OpenFileDialog\n" +
+		"$d.Title = 'Choose files for ROMNIFLUX'\n" +
+		"$d.Filter = '" + strings.ReplaceAll(filter, "'", "''") + "'\n" +
+		"$d.Multiselect = $true\n" +
+		"if ($d.ShowDialog($f) -eq [System.Windows.Forms.DialogResult]::OK) { $d.FileNames }"
+	out, err := exec.Command("powershell", "-NoProfile", "-STA", "-Command", ps).Output()
+	if err != nil {
+		return map[string]any{"error": fmt.Sprintf("file window failed: %v", err)}
+	}
+	root := filepath.Join(os.TempDir(), "ROMNIFLUX-uploads")
+	os.RemoveAll(root)
+	if mkErr := os.MkdirAll(root, 0755); mkErr != nil {
+		return map[string]any{"error": "could not prepare the upload folder"}
+	}
+	picked := map[string]bool{}
+	files := []map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || picked[line] {
+			continue
+		}
+		picked[line] = true
+		buf := make([]byte, 8)
+		if _, e := rand.Read(buf); e != nil {
+			continue
+		}
+		id := hex.EncodeToString(buf)
+		name := filepath.Base(line)
+		dir := filepath.Join(root, id)
+		if mkErr := os.MkdirAll(dir, 0755); mkErr != nil {
+			continue
+		}
+		dst := filepath.Join(dir, name)
+		src, oErr := os.Open(line)
+		if oErr != nil {
+			continue
+		}
+		dstF, cErr := os.Create(dst)
+		if cErr != nil {
+			src.Close()
+			continue
+		}
+		_, cErr = io.Copy(dstF, src)
+		src.Close()
+		dstF.Close()
+		if cErr != nil {
+			continue
+		}
+		files = append(files, map[string]string{
+			"name": name,
+			"url":  "/local-uploads/" + id + "/" + name,
+		})
+	}
+	return map[string]any{"files": files}
+}
+
+/* exeUploadRoutes: loopback-only serving of the picked files. */
+func exeUploadRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/local-uploads/", func(w2 http.ResponseWriter, r *http.Request) {
+		host := r.RemoteAddr
+		if h, _, e := net.SplitHostPort(r.RemoteAddr); e == nil {
+			host = h
+		}
+		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+			http.Error(w2, "local only", http.StatusForbidden)
+			return
+		}
+		rest := strings.TrimPrefix(r.URL.Path, "/local-uploads/")
+		parts := strings.SplitN(rest, "/", 2)
+		if len(parts) != 2 || len(parts[0]) != 16 || len(parts[1]) == 0 || strings.Contains(parts[1], "/") {
+			http.Error(w2, "not found", http.StatusNotFound)
+			return
+		}
+		name := filepath.Base(parts[1])
+		p := filepath.Join(os.TempDir(), "ROMNIFLUX-uploads", parts[0], name)
+		f, e := os.Open(p)
+		if e != nil {
+			http.Error(w2, "not found", http.StatusNotFound)
+			return
+		}
+		defer f.Close()
+		w2.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
+		io.Copy(w2, f)
+	})
+}
+

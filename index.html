@@ -132,7 +132,8 @@
       <button id="add-countdown">+ Countdown</button>
       <button id="add-third">+ Lower third</button>
       <button id="add-stinger">+ Stinger</button>
-      <input type="file" id="add-file" accept="video/*,audio/*"/>
+      <button id="add-media">+ Video/Music</button>
+      <input type="file" id="add-file" accept="video/*,audio/*" style="display:none"/>
     </div>
     <div class="panel-h">Colour mats</div>
     <div id="color-palette"></div>
@@ -664,6 +665,10 @@
         <input type="password" id="cap-key" placeholder="Gemini API key (free at aistudio.google.com)" style="width:100%; margin-top:6px; font-size:12px; background:#0b1020; color:#e2e8f0; border:1px solid #1e293b; border-radius:6px; padding:6px; box-sizing:border-box;"/>
         <div class="muted" style="font-size:11px; margin-top:3px;">The key stays on this laptop only. Get one free at aistudio.google.com</div>
       </div>
+      <select id="cap-look" style="margin-top:8px;">
+        <option value="bar" selected>Caption look: classic bars</option>
+        <option value="capcut">Caption look: CapCut bold</option>
+      </select>
       <select id="cap-listen" style="margin-top:8px;">
         <option value="mic" selected>Captions listen to: laptop microphone</option>
         <option value="mix">Captions listen to: the program mix (what airs)</option>
@@ -759,7 +764,7 @@
     <div class="panel-h" style="margin-top:14px;" data-page="onair">Church logo</div>
     <button id="logo-pick" style="margin-top:6px;">Choose logo file</button>
     <span id="logo-name" style="margin-left:6px; font-size:11px; color:#94a3b8;">No file chosen</span>
-    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"/>
+    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,video/mp4,video/webm"/>
     <select id="logo-pos" style="margin-top:6px;">
       <option value="bottom-right" selected>Bottom right</option>
       <option value="bottom-left">Bottom left</option>
@@ -773,6 +778,15 @@
       <option value="0" selected>Still</option>
       <option value="1">Slow spin</option>
     </select>
+    <select id="logo-bg" style="margin-top:6px;">
+      <option value="keep" selected>Logo background: keep as-is</option>
+      <option value="remove">Logo background: remove it</option>
+    </select>
+    <select id="logo-key-tol" style="margin-top:6px;">
+      <option value="gentle">Removal strength: gentle</option>
+      <option value="normal" selected>Removal strength: normal</option>
+      <option value="strong">Removal strength: strong</option>
+    </select>
     <button id="logo-toggle" style="margin-top:8px;">Show logo</button>
   </div>
 </main>
@@ -784,7 +798,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=88"></script>
+<script type="module" src="src/main.js?v=89"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
