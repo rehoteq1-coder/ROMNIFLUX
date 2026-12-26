@@ -220,9 +220,16 @@ func addDisplayRoutes(mux *http.ServeMux) {
 }
 
 
+// addBondRoutes is set by the desktop app build (app/bond.go) to expose the
+// multi-network bond endpoints; the plain local-server build leaves it nil.
+var addBondRoutes func(mux *http.ServeMux)
+
 func sigMux() http.Handler {
 	mux := http.NewServeMux()
 
+	if addBondRoutes != nil {
+		addBondRoutes(mux)
+	}
 	addDisplayRoutes(mux)
 	addDisplayStateRoutes(mux)
 	mux.HandleFunc("POST /signal/{code}/offer", func(w http.ResponseWriter, r *http.Request) {

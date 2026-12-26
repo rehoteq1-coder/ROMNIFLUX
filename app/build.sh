@@ -7,7 +7,7 @@ rm -rf build && mkdir -p build/site
 cp -r ../index.html ../companion.html ../display.html ../remote.html ../sw.js ../manifest.webmanifest ../icons ../src ../vendor build/site/
 cp ../relay/local-server/main.go build/server.go
 sed -i 's/^func main() {/func runLocalServer() {/' build/server.go
-cp main.go icon.ico app.manifest build/
+cp main.go bond.go icon.ico app.manifest build/
 cd build
 export PATH=/tmp/gobin:/tmp/go/bin:$PATH
 rsrc -ico icon.ico -manifest app.manifest -o rsrc_windows_amd64.syso

@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 25 2026 6:20 PM WAT · v95 · app hook: while ON AIR the studio tells the ROMNIFLUX desktop app to keep the screen awake, browsers ignore it; v94 lower third and v92 network guard kept';
+const BUILD = 'Dec 26 2026 3:00 AM WAT · v96 · ROMNIFLUX Bond: multi-network panel on Broadcast — live line health, auto failover to a healthy line when one dies (desktop app, needs run as administrator); v95 app hook, v94 lower third, v92 network guard kept';
 
 
 
@@ -1374,6 +1374,69 @@ $('stream-quality').value = lsGet('romniflux.streamQ') || 'high';
 $('stream-quality').onchange = e => lsSet('romniflux.streamQ', e.target.value);
 $('net-guard').value = lsGet('romniflux.netguard') || 'auto';
 $('net-guard').onchange = e => lsSet('romniflux.netguard', e.target.value);
+
+/* ROMNIFLUX Bond (multi-network): the desktop app watches every internet
+   line the laptop has (Wi-Fi hotspot, USB tether, cellular), probes each
+   one, and when the line the traffic rides dies it moves all traffic to a
+   healthy line so the stream keeps going. In the plain browser the panel
+   just explains itself; in the exe it shows live line health. */
+const bond = {
+  mode: lsGet('romniflux.bond.mode') || 'failover',
+  pin: lsGet('romniflux.bond.pin') || '',
+  seen: false,
+  posted: false,
+};
+function bondPost() {
+  try {
+    fetch('/api/bond/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: bond.mode === 'single' ? 'single' : bond.mode, ifIndex: Number(bond.pin) || 0 }) }).catch(() => {});
+  } catch (e) {}
+}
+function bondRender(s) {
+  const box = $('bond-links'), ev = $('bond-events');
+  if (!box) return;
+  box.innerHTML = (s.links || []).map(l =>
+    `<div><span style="color:${l.ok ? '#2dd4a7' : '#f06060'}">●</span> ${l.name} (${l.kind}) · ${l.ok ? l.ms + ' ms' : 'no internet'}${l.active ? ' · in use' : ''}</div>`
+  ).join('') || '<div style="color:#94a3b8">watching for internet lines…</div>';
+  let evs = (s.events || []).map(t => `<div>${t}</div>`).join('');
+  if (!s.elevated) evs = '<div style="color:#f0b460">Tip: run the app as administrator so Bond can switch lines on its own</div>' + evs;
+  else if (s.switched) evs = '<div style="color:#2dd4a7">Bond moved the stream to a healthy line</div>' + evs;
+  ev.innerHTML = evs;
+  if (bond.mode === 'single' && s.links && s.links.length) {
+    const opts = s.links.map(l => `<option value="${l.ifIndex}"${String(l.ifIndex) === String(bond.pin) ? ' selected' : ''}>${l.name} (${l.kind})</option>`).join('');
+    if ($('bond-pin').innerHTML !== opts) {
+      $('bond-pin').innerHTML = opts;
+      if (!bond.pin) bond.pin = String(s.links[0].ifIndex);
+    }
+    $('bond-pin-row').style.display = 'block';
+  }
+}
+async function bondTick() {
+  try {
+    const r = await fetch('/api/bond/status', { cache: 'no-store' });
+    if (!r.ok) throw new Error('no bond here');
+    const s = await r.json();
+    if (!bond.posted && (bond.mode !== 'failover' || bond.pin)) { bond.posted = true; bondPost(); }
+    bond.seen = true;
+    bondRender(s);
+    if (bond.mode !== 'single') $('bond-pin-row').style.display = 'none';
+  } catch (e) {
+    if (!bond.seen) {
+      $('bond-links').innerHTML = '<div style="color:#94a3b8">Bond works inside the ROMNIFLUX desktop app (ROMNIFLUX-App.exe). In the browser the studio rides one line.</div>';
+      $('bond-events').innerHTML = '';
+    }
+  }
+}
+$('bond-mode').value = bond.mode;
+$('bond-mode').onchange = e => {
+  bond.mode = e.target.value;
+  lsSet('romniflux.bond.mode', bond.mode);
+  $('bond-pin-row').style.display = bond.mode === 'single' ? 'block' : 'none';
+  bondPost();
+};
+$('bond-pin').onchange = e => { bond.pin = e.target.value; lsSet('romniflux.bond.pin', bond.pin); bondPost(); };
+setInterval(bondTick, 5000);
+bondTick();
 $('relay-url').value = lsGet(RELAY_KEY) || 'http://localhost:8889/omniflux/whip';
 $('relay-url').onchange = e => lsSet(RELAY_KEY, e.target.value.trim());
 $('relay-pack').onclick = () => {

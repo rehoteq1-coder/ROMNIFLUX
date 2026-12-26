@@ -564,6 +564,21 @@
         <option value="off">Off: fixed quality</option>
       </select>
     </div>
+    <div style="margin-top:10px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <label for="bond-mode" style="font-size:11px; color:#94a3b8;">Bond (multi-network)</label>
+        <select id="bond-mode" style="font-size:11px;" title="Watch every internet line and keep the stream alive when one dies (desktop app)">
+          <option value="failover">Auto failover (recommended)</option>
+          <option value="single">Single line (pick below)</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div id="bond-pin-row" style="display:none; margin-top:6px;">
+        <select id="bond-pin" style="font-size:11px; width:100%"></select>
+      </div>
+      <div id="bond-links" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.6;"></div>
+      <div id="bond-events" style="font-size:11px; color:#64748b; line-height:1.5;"></div>
+    </div>
     <div class="panel-h" data-page="studio">Display</div>
     <button id="display-start">Send program to projector page</button>
       <div class="hint" style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">Opens the projector window from this same address. The local exe also carries it to any device on the church WiFi: http://&lt;laptop-ip&gt;:8080/display.html</div>
@@ -769,7 +784,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=87"></script>
+<script type="module" src="src/main.js?v=88"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
