@@ -224,11 +224,18 @@ func addDisplayRoutes(mux *http.ServeMux) {
 // multi-network bond endpoints; the plain local-server build leaves it nil.
 var addBondRoutes func(mux *http.ServeMux)
 
+// addExeRoutes is set by the desktop app build (app/main.go) to serve the files
+// the operator picks in the elevated app window (see exePickFile there).
+var addExeRoutes func(mux *http.ServeMux)
+
 func sigMux() http.Handler {
 	mux := http.NewServeMux()
 
 	if addBondRoutes != nil {
 		addBondRoutes(mux)
+	}
+	if addExeRoutes != nil {
+		addExeRoutes(mux)
 	}
 	addDisplayRoutes(mux)
 	addDisplayStateRoutes(mux)

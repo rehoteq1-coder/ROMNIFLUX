@@ -45,7 +45,7 @@ export class Compositor {
        alive, the laptop stays cool. */
     const loop = (now) => {
       const fxHot = typeof window !== 'undefined' && window.ROMNIFLUX_FX_UNTIL && performance.now() < window.ROMNIFLUX_FX_UNTIL;
-      const gap = this._hasLive() || this.transition.active || fxHot || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && (this.logo.spin || this.logo.anim))) ? 40 : 80);
+      const gap = this._hasLive() || this.transition.active || fxHot || (this.ticker && this.ticker.on) ? 0 : ((this._decorAnimating() || (this.logo && (this.logo.spin || this.logo.anim || this.logo.video))) ? 40 : 80);
       if (now - (this._lastR || 0) >= gap) { this._lastR = now; this.render(); }
       this._raf = requestAnimationFrame(loop);
     };
@@ -511,7 +511,7 @@ export class Compositor {
     if (this.topbar && this.topbar.on) this._drawTopBar(this.ctx);
     if (this.greet && this.greet.on) this._drawGreet(this.ctx);
     if (this.site && this.site.on) this._drawSite(this.ctx);
-    if (this.logo && this.logo.img) this._drawLogo(this.ctx);
+    if (this.logo && (this.logo.img || this.logo.video)) this._drawLogo(this.ctx);
     if (this.captions) this._drawCaptions(this.ctx);
     if (this.upnext) this._drawUpNext(this.ctx);
     if (this.decor && this._seasonKey() !== 'ordinary') this._drawSeasonDecor(this.ctx);
@@ -537,8 +537,9 @@ export class Compositor {
     const entries = lines.map((l) => ({ text: l.spoken || '', sub: l.other || '' }));
     if (inter) entries.push({ text: inter, dim: true });
     if (!entries.length) return;
-    const pad = 18 * k, gap = 10 * k, maxW = cw * 0.84;
-    const fs = 30 * k, fs2 = 21 * k;
+    const look = C.look === 'capcut' ? 'capcut' : 'bar';
+    const pad = 18 * k, gap = 10 * k, maxW = look === 'capcut' ? cw * 0.9 : cw * 0.84;
+    const fs = (look === 'capcut' ? 34 : 30) * k, fs2 = (look === 'capcut' ? 23 : 21) * k;
     const wrap = (text, font, w) => {
       ctx.font = font;
       const words = String(text).split(/\s+/), out = [];
@@ -548,7 +549,7 @@ export class Compositor {
       return out.slice(0, 2);
     };
     const blocks = entries.map((e) => {
-      const big = wrap(e.text, '600 ' + fs + 'px "Segoe UI", Arial, sans-serif', maxW - pad * 2);
+      const big = wrap(e.text, (look === 'capcut' ? '800 ' : '600 ') + fs + 'px "Segoe UI", Arial, sans-serif', maxW - pad * 2);
       const small = e.sub ? wrap(e.sub, '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif', maxW - pad * 2) : [];
       const h = pad * 1.6 + big.length * fs * 1.28 + (small.length ? small.length * fs2 * 1.3 + 6 * k : 0);
       return { ...e, big, small, h };
@@ -566,19 +567,39 @@ export class Compositor {
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i], w = widthOf(b), y0 = y - b.h;
       ctx.save();
-      ctx.fillStyle = b.dim ? 'rgba(12,12,32,.55)' : 'rgba(10,10,28,.74)';
-      ctx.beginPath(); ctx.roundRect((cw - w) / 2, y0, w, b.h, 12 * k); ctx.fill();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const fb = '600 ' + fs + 'px "Segoe UI", Arial, sans-serif';
-      let ty = y0 + pad * 0.8;
-      ctx.fillStyle = '#ffffff'; ctx.font = fb;
-      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
-      b.big.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs * 0.64); ty += fs * 1.28; });
-      ctx.shadowBlur = 0;
-      if (b.small.length) {
-        ty += 4 * k;
-        ctx.fillStyle = '#fde68a'; ctx.font = '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif';
-        b.small.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs2 * 0.65); ty += fs2 * 1.3; });
+      if (look === 'capcut') {
+        /* CapCut look: no bar, big bold white words with a heavy dark
+           outline, the translation beneath in gold with a thin outline. */
+        ctx.lineJoin = 'round';
+        ctx.font = '800 ' + fs + 'px "Segoe UI", Arial, sans-serif';
+        ctx.strokeStyle = 'rgba(0,0,0,.92)'; ctx.lineWidth = Math.max(3, fs * 0.2);
+        ctx.fillStyle = b.dim ? 'rgba(255,255,255,.75)' : '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 12;
+        let ty = y0 + pad * 0.6;
+        b.big.forEach((t) => { ctx.strokeText(t, cw / 2, ty + fs * 0.64); ctx.fillText(t, cw / 2, ty + fs * 0.64); ty += fs * 1.28; });
+        ctx.shadowBlur = 0;
+        if (b.small.length) {
+          ty += 4 * k;
+          ctx.font = '700 ' + fs2 + 'px "Segoe UI", Arial, sans-serif';
+          ctx.lineWidth = Math.max(2.5, fs2 * 0.18);
+          ctx.fillStyle = '#ffd54a';
+          b.small.forEach((t) => { ctx.strokeText(t, cw / 2, ty + fs2 * 0.65); ctx.fillText(t, cw / 2, ty + fs2 * 0.65); ty += fs2 * 1.3; });
+        }
+      } else {
+        ctx.fillStyle = b.dim ? 'rgba(12,12,32,.55)' : 'rgba(10,10,28,.74)';
+        ctx.beginPath(); ctx.roundRect((cw - w) / 2, y0, w, b.h, 12 * k); ctx.fill();
+        const fb = '600 ' + fs + 'px "Segoe UI", Arial, sans-serif';
+        let ty = y0 + pad * 0.8;
+        ctx.fillStyle = '#ffffff'; ctx.font = fb;
+        ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+        b.big.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs * 0.64); ty += fs * 1.28; });
+        ctx.shadowBlur = 0;
+        if (b.small.length) {
+          ty += 4 * k;
+          ctx.fillStyle = '#fde68a'; ctx.font = '500 ' + fs2 + 'px "Segoe UI", Arial, sans-serif';
+          b.small.forEach((t) => { ctx.fillText(t, cw / 2, ty + fs2 * 0.65); ty += fs2 * 1.3; });
+        }
       }
       ctx.restore();
       ctx.textAlign = 'left';
@@ -641,7 +662,7 @@ export class Compositor {
     return String(this.topbar.sub || '').trim() ? 100 : 76;
   }
 
-  setLogo(l) { this.logo = l && (l.img || (l.anim && l.anim.frames && l.anim.frames.length)) ? { ...l } : null; this.render(); }
+  setLogo(l) { this.logo = l && (l.img || l.video || (l.anim && l.anim.frames && l.anim.frames.length)) ? { ...l } : null; this._keyCache = null; this.render(); }
 
   /* Church logo watermark: drawn on the program output at a chosen corner.
      Lifts above the info ticker when both are on; steps under the LIVE badge
@@ -656,7 +677,10 @@ export class Compositor {
       for (let i = 0; i < A.frames.length; i++) { acc += A.durations[i]; if (t < acc) { idx = i; break; } }
       img = A.frames[idx];
     }
-    if (!img || !img.width || !img.height) return;
+    if (this.logo.video && this.logo.video.videoWidth) img = this.logo.video;
+    if (!img || !(img.width || img.videoWidth)) return;
+    if (this.logo.key && this.logo.key.on) img = this._keyed(img, this.logo.key);
+    if (!img) return;
     const cw = this.canvas.width, ch = this.canvas.height;
     const sc = ch / 720;
     const frac = Math.min(20, Math.max(4, Number(this.logo.size) || 10)) / 100;
@@ -683,6 +707,67 @@ export class Compositor {
       ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w2), Math.round(h2));
     }
     ctx.restore();
+  }
+
+  /* Logo background removal: flood-fills the frame's edge colour away so a
+     logo cut from any plain background floats clean over the programme.
+     Images and animation frames are immutable and cache; a video logo keys
+     its live frame every draw. */
+  _keyed(src, key) {
+    const w = src.videoWidth || src.width, h = src.videoHeight || src.height;
+    if (!w || !h) return src;
+    const cap = 480;
+    const kk = Math.max(w, h) > cap ? cap / Math.max(w, h) : 1;
+    const rw = Math.max(1, Math.round(w * kk)), rh = Math.max(1, Math.round(h * kk));
+    const cacheable = !(this.logo && this.logo.video === src);
+    let cache = cacheable && this._keyCache ? this._keyCache.get(src) : null;
+    if (cache && cache.w === rw && cache.tol === key.tol) return cache.cnv;
+    if (!this._keyWork) { this._keyWork = document.createElement('canvas'); this._keyCache = new WeakMap(); }
+    const c = this._keyWork; c.width = rw; c.height = rh;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(src, 0, 0, rw, rh);
+    let data;
+    try { data = cx.getImageData(0, 0, rw, rh); } catch (e) { return src; }
+    const d = data.data, W = rw, H = rh, N = W * H;
+    const rs = [], gs = [], bs = [];
+    for (let x = 0; x < W; x += 2) {
+      let i = x * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
+      i = ((H - 1) * W + x) * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
+    }
+    for (let y = 0; y < H; y += 2) {
+      let i = y * W * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
+      i = (y * W + W - 1) * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
+    }
+    const med = (a) => { a.sort((p, q) => p - q); return a[Math.floor(a.length / 2)] || 0; };
+    const kr = med(rs), kg = med(gs), kb = med(bs), tol = Math.max(8, key.tol | 0);
+    const close = new Uint8Array(N), mask = new Uint8Array(N), q = new Int32Array(N);
+    for (let i = 0; i < N; i++) {
+      const dr = d[i * 4] - kr, dg = d[i * 4 + 1] - kg, db = d[i * 4 + 2] - kb;
+      if (dr * dr + dg * dg + db * db <= tol * tol) close[i] = 1;
+    }
+    let qh = 0, qt = 0;
+    const push = (i) => { if (close[i] && !mask[i]) { mask[i] = 1; q[qt++] = i; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (qh < qt) {
+      const i = q[qh++], x = i % W;
+      if (x > 0) push(i - 1);
+      if (x < W - 1) push(i + 1);
+      if (i >= W) push(i - W);
+      if (i < N - W) push(i + W);
+    }
+    for (let i = 0; i < N; i++) d[i * 4 + 3] = mask[i] ? 0 : 255;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (mask[i] || !d[i * 4 + 3]) continue;
+      const nb = (x > 0 && mask[i - 1]) + (x < W - 1 && mask[i + 1]) + (y > 0 && mask[i - W]) + (y < H - 1 && mask[i + W]);
+      if (nb) d[i * 4 + 3] = 170;
+    }
+    cx.putImageData(data, 0, 0);
+    const out = document.createElement('canvas'); out.width = rw; out.height = rh;
+    out.getContext('2d').drawImage(c, 0, 0);
+    if (cacheable) this._keyCache.set(src, { cnv: out, w: rw, tol: key.tol });
+    return out;
   }
 
   /* Scrolling info crawl along the bottom: announcements the operator edits

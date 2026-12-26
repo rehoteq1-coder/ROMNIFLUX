@@ -678,14 +678,15 @@ export class Compositor {
       img = A.frames[idx];
     }
     if (this.logo.video && this.logo.video.videoWidth) img = this.logo.video;
-    if (!img || !(img.width || img.videoWidth)) return;
+    const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
+    if (!img || !iw || !ih) return;
     if (this.logo.key && this.logo.key.on) img = this._keyed(img, this.logo.key);
     if (!img) return;
     const cw = this.canvas.width, ch = this.canvas.height;
     const sc = ch / 720;
     const frac = Math.min(20, Math.max(4, Number(this.logo.size) || 10)) / 100;
     const h2 = ch * frac;
-    let w2 = h2 * (img.width / img.height);
+    let w2 = h2 * (iw / ih);
     if (w2 > h2 * 3) w2 = h2 * 3;
     const pad = Math.round(24 * sc);
     const lift = Math.round(this._bottomLift() * sc);

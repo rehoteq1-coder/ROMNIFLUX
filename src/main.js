@@ -1,5 +1,5 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=16';
+import { Compositor } from './engine/compositor.js?v=17';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 26 2026 9:55 PM WAT · v97 · ROMNIFLUX: file pickers work again in the app (real Windows dialog, administrator safe), animated logo picker (GIF and MP4 or WebM), logo background removal dropdown, CapCut bold caption look; Bond and failover kept';
+const BUILD = 'Dec 27 2026 12:33 AM WAT · v98 · ROMNIFLUX: animated logo now really plays (video aspect fixed, picking turns the logo on), PWA shell refreshed; file pickers, background removal and CapCut captions kept';
 
 
 
@@ -1031,6 +1031,7 @@ function applyLogoPaint() {
 }
 function handleLogoFile(f) {
   $('logo-name').textContent = f.name;
+  { const st0 = logoState(); if (!st0.on) { st0.on = true; try { lsSet(LOGO_KEY, JSON.stringify(st0)); } catch (e) {} $('logo-toggle').textContent = 'Hide logo'; log('logo turned on with this pick'); } }
   if (/^video\//.test(f.type || '') || /\.(mp4|webm|mov)$/i.test(f.name || '')) {
     if (logoMeta.video) { try { logoMeta.video.pause(); } catch (x) {} }
     const v = document.createElement('video');
