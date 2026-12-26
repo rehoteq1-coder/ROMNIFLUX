@@ -56,6 +56,8 @@ var (
 	procSetWndProc    = user32.NewProc("SetWindowLongPtrW")
 	procGetWndProc    = user32.NewProc("GetWindowLongPtrW")
 	procCallWndProc   = user32.NewProc("CallWindowProcW")
+	procCreateMutexW  = kernel32.NewProc("CreateMutexW")
+	procMessageBoxW   = user32.NewProc("MessageBoxW")
 )
 
 var (
@@ -133,7 +135,21 @@ func onTrayReady() {
 
 func onTrayExit() { os.Exit(0) }
 
+func sayBox(text string) {
+	t, _ := syscall.UTF16PtrFromString(text)
+	c, _ := syscall.UTF16PtrFromString("ROMNIFLUX")
+	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), 0)
+}
+
 func main() {
+	/* One studio at a time. A second launch used to die quietly (the browser
+	   engine user-data folder is locked by the first), which looked like
+	   "the app does nothing"; say so out loud instead. */
+	muName, _ := syscall.UTF16PtrFromString("ROMNIFLUX_APP_SINGLE")
+	if _, _, muErr := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(muName))); muErr == syscall.ERROR_ALREADY_EXISTS {
+		sayBox("ROMNIFLUX is already running.\n\nLook for its icon near the clock (bottom-right, you may need to click the ^ arrow) and choose Open ROMNIFLUX.\n\nIf no icon is there, close the old copy in Task Manager (ROMNIFLUX-App.exe and mediamtx.exe) and start it again.")
+		return
+	}
 	addExeRoutes = exeUploadRoutes
 	go runLocalServer()
 	relayCmd = startRelay()
@@ -153,15 +169,16 @@ func main() {
 			IconId:    1,
 		},
 	})
-	/* Open the studio full screen, matching the browser they are used to. */
-	procShowWindow.Call(uintptr(unsafe.Pointer(w.Window())), 3 /* SW_MAXIMIZE */)
 	if w == nil {
-		/* No WebView2 runtime: fall back to the normal browser so the studio
-		   still opens, and keep the local server running until Quit. */
-		exec.Command("cmd", "/c", "start", "", "http://localhost:8080/").Start()
+		/* No WebView2 window: say so, then fall back to the normal browser so
+		   the studio still opens, and keep the local server running. */
 		fmt.Println("window engine failed, opened the browser instead")
+		sayBox("ROMNIFLUX could not open its own window just now.\n\nThe studio is opening in your browser instead, at http://localhost:8080/.\n\nIf this happens every time, close other ROMNIFLUX copies in Task Manager first.")
+		exec.Command("cmd", "/c", "start", "", "http://localhost:8080/").Start()
 		select {}
 	}
+	/* Open the studio full screen, matching the browser they are used to. */
+	procShowWindow.Call(uintptr(unsafe.Pointer(w.Window())), 3 /* SW_MAXIMIZE */)
 	appHwnd = uintptr(unsafe.Pointer(w.Window()))
 	cb := syscall.NewCallback(wndProc)
 	old, _, _ := procGetWndProc.Call(appHwnd, uintptr(gwlpWndProc))
