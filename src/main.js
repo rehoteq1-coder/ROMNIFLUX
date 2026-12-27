@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 27 2026 12:33 AM WAT · v98 · ROMNIFLUX: animated logo now really plays (video aspect fixed, picking turns the logo on), PWA shell refreshed; file pickers, background removal and CapCut captions kept';
+const BUILD = 'Dec 27 2026 1:25 PM WAT · v99 · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -69,7 +69,7 @@ async function boot() {
     _deferredInstall = null;
   };
   $('display-start').onclick = async () => {
-    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=6`;
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}display.html?v=7`;
     /* Open first (keeps the click's permission), then if a second screen is
        attached in Extend mode, move the projector window straight onto it so
        the church display gets the feed without dragging. Chrome may ask once

@@ -32,7 +32,25 @@ import './src/engine/season.js';
    - video mode: cameras travel as JPEG frames, as before.
    State arrives on the same-browser channel and from the local exe bridge,
    so the projector works on a second device on the church LAN too. */
-const g = document.getElementById('out').getContext('2d');
+const canvas = document.getElementById('out');
+const g = canvas.getContext('2d');
+
+/* Render at the projector screen's real resolution, not a fixed 1280x720
+   stretched by CSS: on a 1080p projector that stretch is what made text and
+   pictures look soft. Painters still work in 1280x720 design coordinates;
+   the context is scaled up once per paint, so every board, bar and ticker
+   draws at full native sharpness. Capped at 1920 wide to keep the paint
+   loop light on a church laptop. */
+function fitScreen() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1280, Math.min(1920, Math.round((window.innerWidth || 1280) * dpr)));
+  const h = Math.round(w * 9 / 16);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+function setCanvasScale() { g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); }
+fitScreen();
+window.addEventListener('resize', fitScreen);
+document.addEventListener('fullscreenchange', () => setTimeout(fitScreen, 150));
 const badge = document.getElementById('badge');
 const W = 1280, H = 720;
 let frameLast = 0, state = null, stateTs = 0, badgeLive = false, badgeText = '';
@@ -74,7 +92,12 @@ function updateBadge() {
   else if (stateFresh && state.mode === 'video') setBadge(false, 'WAITING — video link loading, keep the studio page open');
   else setBadge(false, 'WAITING — open the projector from the studio\'s "Send program to projector page" button');
 }
-function drawBitmap(bmp) { g.drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); frameLast = Date.now(); updateBadge(); }
+function drawBitmap(bmp) {
+  setCanvasScale();
+  g.drawImage(bmp, 0, 0, W, H);
+  if (bmp.close) bmp.close();
+  frameLast = Date.now(); updateBadge();
+}
 
 function fit(text, weight, size, maxW) {
   g.font = F(size, weight);
@@ -389,6 +412,7 @@ function paintLogo(logo) {
 
 function renderLoop() {
   requestAnimationFrame(renderLoop);
+  fitScreen(); setCanvasScale();
   const now = Date.now();
   const stateFresh = state && now - stateTs < 4000;
   if (stateFresh && state.mode === 'board') {
@@ -428,7 +452,7 @@ if (ch) ch.onmessage = async (e) => {
     if (p.blob) drawBitmap(await createImageBitmap(p.blob));
     else if (p.data) {
       const img = new Image();
-      img.onload = () => { g.drawImage(img, 0, 0); frameLast = Date.now(); updateBadge(); };
+      img.onload = () => { setCanvasScale(); g.drawImage(img, 0, 0, W, H); frameLast = Date.now(); updateBadge(); };
       img.src = p.data;
     }
   } catch (err) {}
