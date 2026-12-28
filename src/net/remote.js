@@ -79,6 +79,7 @@ export class RemoteHub {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       if (s === 'connected') this.onStatus('remote desk ' + code + ': connected');
+      if (s === 'disconnected') this.onStatus('remote desk ' + code + ': link weak, holding - the tab rejoins itself');
       if (s === 'failed') this.onStatus('remote desk ' + code + ': failed, rejoin from the tab');
     };
     const iceRef = base.child('remote_ice');

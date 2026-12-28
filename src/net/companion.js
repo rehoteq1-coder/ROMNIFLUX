@@ -35,6 +35,7 @@ export class CompanionHub {
     this.onStatus = hooks.onStatus || (() => {});
     this.onError = hooks.onError || (() => {});
     this.onAudio = hooks.onAudio || (() => {});
+    this.onGone = hooks.onGone || (() => {});
     this.mode = opts.mode || 'firebase';   // 'firebase' pairs over the internet, 'local' pairs on the church LAN only
     this.db = null;
     this.peers = new Map();   // code -> { pc, oid, mix, started, unsub, discTimer, orient }
@@ -144,6 +145,7 @@ export class CompanionHub {
               try { entry.pc.close(); } catch (e) {}
               this.peers.delete(code);
               this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
+              this._retuneHints(); this.onGone(code);
             }
           }, 30000);
         }
@@ -155,6 +157,7 @@ export class CompanionHub {
           try { pc.close(); } catch (e) {}
           this.peers.delete(code);
           this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
+          this._retuneHints(); this.onGone(code);
         }
       };
       try {
@@ -165,11 +168,7 @@ export class CompanionHub {
         /* The phone leg is local WiFi (hotspot), not the internet uplink, so
            cameras may send full-quality pictures; the guard on the broadcast
            leg protects the internet side. 4 phones still share, but generously. */
-        if (this.db && this.codes && this.codes.size) {
-          const n = this.codes.size;
-          const hint = n <= 1 ? 3500000 : (n === 2 ? 2500000 : (n === 3 ? 2000000 : 1800000));
-          this.codes.forEach(c => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
-        }
+        this._retuneHints();
       } catch (e) {
         this.onError(`pairing ${code} failed: ${e.message}`);
         if (entry.unsub) entry.unsub();
@@ -252,6 +251,7 @@ export class CompanionHub {
             this.peers.delete(code);
             this.onStatus(`camera ${code} dropped, waiting to rejoin…`);
             seen.oid = null;   // the phone re-offers; pair again on the next poll
+            this._retuneHints(); this.onGone(code);
           }
         };
         pc.onicecandidate = e => {
@@ -323,6 +323,23 @@ export class CompanionHub {
   }
 
   getOrient(code) { const p = this.peers.get(code); return p ? (p.orient || '') : ''; }
+
+  /* v107: the picture ladder must count LIVE cameras only. this.codes keeps
+     every code opened this session, so a day of old codes was capping every
+     new camera at the lowest tier even with two cameras live. Every time the
+     live count moves (a camera joins or truly dies) every live camera gets
+     re-tuned to the tier its count earns. */
+  _liveCount() {
+    let n = 0;
+    this.peers.forEach(p => { const s = p.pc && p.pc.connectionState; if (s === 'connected' || s === 'connecting' || s === 'new' || s === 'disconnected') n++; });
+    return n;
+  }
+  _hintFor(n) { return n <= 1 ? 3500000 : (n === 2 ? 2500000 : (n === 3 ? 2000000 : 1800000)); }
+  _retuneHints() {
+    if (!this.db) return;
+    const hint = this._hintFor(this._liveCount());
+    this.peers.forEach((p, c) => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
+  }
 
   closeSession(code) {
     this._stopStall(code);

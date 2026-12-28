@@ -46,7 +46,7 @@ input { background:#0d1020; color:#e2e8f0; border:1px solid #334155; border-radi
 <script>
 const FB_CONFIG = { apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU', authDomain: 'romniflux.firebaseapp.com', databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'romniflux', storageBucket: 'romniflux.firebasestorage.app' };
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
-let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null;
+let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, pairing = false, tries = 0;
 const $ = id => document.getElementById(id);
 
 function loadSdk() {
@@ -82,6 +82,14 @@ $('joinbtn').onclick = async () => {
 };
 
 async function pair() {
+  /* v107: one pairing at a time (a stacked retry used to churn two pairings
+     against each other) and the retry backs off: quick first, then patient,
+     so a hotspot blip heals quietly instead of hammering the pairing path. */
+  if (pairing) { scheduleRetry(); return; }
+  pairing = true;
+  try { await pairInner(); } finally { pairing = false; }
+}
+async function pairInner() {
   cleanup();
   const oid = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const base = db.ref('omniflux/sessions/' + code);
@@ -96,7 +104,7 @@ async function pair() {
   $('link').style.color = '';
   pc = new RTCPeerConnection(ICE);
   dc = pc.createDataChannel('ctrl');
-  dc.onopen = () => { $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
+  dc.onopen = () => { tries = 0; $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
   dc.onclose = () => { $('link').textContent = 'link closed'; scheduleRetry(); };
   dc.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) {} };
   pc.onicecandidate = e => { if (e.candidate) base.child('remote_ice').push(e.candidate.toJSON()).catch(() => {}); };
@@ -125,7 +133,9 @@ async function pair() {
 }
 function scheduleRetry() {
   if (!wantOn || retryTimer) return;
-  retryTimer = setTimeout(() => { retryTimer = null; if (wantOn) pair().catch(() => scheduleRetry()); }, 2500);
+  const delay = tries < 4 ? 2500 : 8000;
+  tries++;
+  retryTimer = setTimeout(() => { retryTimer = null; if (wantOn) pair().catch(() => scheduleRetry()); }, delay);
 }
 function cleanup() {
   unsub.forEach(f => { try { f(); } catch (e) {} }); unsub = [];

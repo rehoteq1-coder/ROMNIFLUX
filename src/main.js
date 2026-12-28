@@ -15,8 +15,8 @@ import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=5';
 import { StingerBoard } from './engine/stinger.js?v=1';
-import { CompanionHub } from './net/companion.js?v=6';
-import { RemoteHub } from './net/remote.js?v=4';
+import { CompanionHub } from './net/companion.js?v=7';
+import { RemoteHub } from './net/remote.js?v=5';
 import { DisplayFeed } from './net/display.js?v=7';
 
 /* Served by the studio laptop over the church WiFi (http) = everything local;
@@ -28,7 +28,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 28 2026 5:00 PM WAT · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner; 720p and 480p stay on the phone page for weak links · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 6:30 PM WAT · v107 · camera hygiene: the picture ladder now counts live cameras only (a day of old camera codes no longer caps the strength of a fresh set), a camera that is truly gone clears out of the sources panel by itself and its slot waits for the next phone, and the remote desk heals itself quickly after a hotspot blip · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -118,6 +118,19 @@ async function boot() {
     const st = linkHealth.get(code);
     if (frozen) st.started = Date.now();
     else if (st.started) { st.events.push({ t: Date.now(), ms: Date.now() - st.started }); st.started = null; }
+  };
+  /* v107: a camera that is truly gone leaves the sources panel on its own;
+     the slot goes back to waiting and the phone rejoin brings it in fresh. */
+  studio.companions.onGone = (code) => {
+    const st = studio.comp.state();
+    const src = st.sources.find(s => s.sessionCode === code);
+    const wasOn = src && (st.program === src.id || st.preview === src.id);
+    if (src) { studio.audio.detach(src.id); studio.comp.removeSource(src.id); }
+    const slot = (studio.slots || []).find(s => s.code === code);
+    if (slot) { slotState(slot, 'waiting'); toggleSlotBody(slot, true); }
+    const name = slot ? `camera ${slot.n}` : `camera ${code}`;
+    log(wasOn ? `${name}: left the link and was on air - the program slot is open now, take another camera`
+              : `${name}: left the link - its slot is free for the next phone`);
   };
   /* Every 5 minutes, print how the camera links really behaved over the
      last 10: how many squeezes each camera rode through and the longest. */
