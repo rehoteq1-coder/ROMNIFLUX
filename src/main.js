@@ -5,6 +5,7 @@ import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js?v=2';
 import { Recorder } from './engine/recorder.js?v=2';
+import { aiRun } from './engine/operator.js?v=1';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
@@ -27,7 +28,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 28 2026 3:15 PM WAT · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 4:05 PM WAT · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -757,6 +758,26 @@ function applyRemoteCmd(m) {
   else if (m.cmd === 'pause' && id) { const en = studio.comp.sources.get(id); const v = en && en.el; if (v && v.tagName === 'VIDEO') { if (v.paused) { v.play(); log('playing (remote): ' + en.label); } else { v.pause(); log('paused (remote): ' + en.label); } renderSources(); } }
   else if (m.cmd === 'slides') { try { if (slides && slides.api) { if (m.dir === 'next') slides.api.next(); else slides.api.prev(); } } catch (e) {} }
 }
+/* AI operator (v103): text commands drive the studio through the remote desk
+   command path, plus the lower third and the info ticker. */
+function aiEnv() {
+  return {
+    apply: (m) => applyRemoteCmd(m),
+    sources: () => { try { return [...studio.comp.sources.values()].map((s) => ({ id: s.id, label: s.label, type: s.type })); } catch (e) { return []; } },
+    state: () => { try { const st = studio.comp.state(); const nm = (id) => (studio.comp.sources.get(id) || {}).label || ''; return { program: nm(st.program), preview: nm(st.preview) }; } catch (e) { return {}; } },
+    lt: (name, title) => { const a = $('lt-name'); const b = $('lt-title'); if (a) a.value = name || ''; if (b) b.value = title || ''; },
+    ltShow: () => { const b = $('lt-show'); if (b) b.click(); },
+    ltHide: () => { const b = $('lt-hide'); if (b) b.click(); },
+    tickerOn: (text) => { const i = $('ticker-text'); if (text) i.value = text; applyTicker(true); },
+    tickerOff: () => applyTicker(false),
+    isMuted: (id) => { try { return !!studio.audio.isMuted(id); } catch (e) { return null; } },
+    log: (line) => log(line)
+  };
+}
+$('ai-send').onclick = () => { const v = $('ai-input').value.trim(); if (!v) return; $('ai-input').value = ''; $('ai-reply').textContent = aiRun(v, aiEnv()); };
+$('ai-ideas').onchange = (e) => { const v = e.target.value; if (v) { $('ai-input').value = v; e.target.selectedIndex = 0; $('ai-input').focus(); } };
+$('ai-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ai-send').click(); } });
+
 /* state + picture push for the remote desk: one small update every second */
 setInterval(() => {
   if (!studio.remote || !studio.remote.connected()) return;
@@ -1420,6 +1441,7 @@ const PAGES = [
   { id: 'caps', label: 'Captions' },
   { id: 'audio', label: 'Audio' },
   { id: 'slides', label: 'Slides' },
+  { id: 'ai', label: 'AI' },
   { id: 'stream', label: 'Stream' },
   { id: 'studio', label: 'Studio' }
 ];

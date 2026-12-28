@@ -690,6 +690,27 @@
       <button id="cap-test" style="margin-left:6px;">Test caption</button>
       <div><span id="cap-status" class="muted" style="font-size:11px;">Off</span></div>
     </div>
+    <div class="panel-h" id="ai-panel-h" style="margin-top:14px;" data-page="ai">AI operator</div>
+    <div id="ai-panel">
+      <div class="muted" style="font-size:11px;">Type a command and send it; it drives the studio the same way the remote desk does. Nothing airs on its own.</div>
+      <select id="ai-ideas" style="width:100%; margin-top:6px;" title="Command ideas">
+        <option value="" selected>Command ideas…</option>
+        <option>take</option>
+        <option>put camera 1 on air</option>
+        <option>hymn on air</option>
+        <option>lower third Pastor Ade, Lead Pastor</option>
+        <option>hide lower third</option>
+        <option>ticker Offering is open at the back</option>
+        <option>hide ticker</option>
+        <option>slides next</option>
+        <option>what is on air</option>
+      </select>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <input type="text" id="ai-input" placeholder="e.g. take, hymn 426 on air, lower third …" style="flex:1">
+        <button id="ai-send">Send</button>
+      </div>
+      <div id="ai-reply" class="muted" style="font-size:11px; margin-top:6px; min-height:16px;"></div>
+    </div>
     <div class="panel-h" id="slides-panel-h" style="margin-top:14px;" data-page="slides">Slides (photo show)</div>
     <div id="slides-panel">
       <button id="slides-add">Add photos</button>
@@ -822,7 +843,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=94"></script>
+<script type="module" src="src/main.js?v=95"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
