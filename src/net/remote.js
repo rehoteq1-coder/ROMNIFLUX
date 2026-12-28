@@ -21,7 +21,7 @@ export class RemoteHub {
     this.onLink = hooks.onLink || (() => {});
     this.db = null; this.codes = new Set();
     this.code = null; this.pc = null; this.dc = null; this.oid = null;
-    this.unsub = [];
+    this.unsub = []; this.pairUnsub = [];
   }
   async init() {
     if (this.db) return;
@@ -56,7 +56,7 @@ export class RemoteHub {
   _answer(offer) {
     if (!offer || !offer.sdp) return;
     if (offer.oid && this.oid === offer.oid) return;   /* same pairing attempt */
-    this._teardown();
+    this._teardownLink();   /* v110: link only - answering must NOT kill the offer listener */
     this.oid = offer.oid || null;
     const code = this.code;
     const base = this.db.ref('omniflux/sessions/' + code);
@@ -87,7 +87,7 @@ export class RemoteHub {
       const c = snap.val();
       if (c && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
     });
-    this.unsub.push(() => iceRef.off('child_added', iceCb));
+    this.pairUnsub.push(() => iceRef.off('child_added', iceCb));
     (async () => {
       try {
         await pc.setRemoteDescription(new RTCSessionDescription({ type: offer.type, sdp: offer.sdp }));
@@ -111,6 +111,17 @@ export class RemoteHub {
     // every re-pair until the studio runs out
     this.unsub.forEach(f => { try { f(); } catch (e) {} });
     this.unsub = [];
+    this._teardownLink();
+  }
+  _teardownLink() {
+    // v110: per-pair cleanup only (old pc, dc and this pair's ICE listener).
+    // The full teardown also kills the offer listener, and answering used to
+    // call it: the studio answered the FIRST pairing on a desk code and then
+    // went deaf to every retry, so the tab sat on "reaching the studio" until
+    // somebody opened a fresh desk code. The offer listener survives the
+    // answer now; the tab's own retries get a fresh answer each time.
+    (this.pairUnsub || []).forEach(f => { try { f(); } catch (e) {} });
+    this.pairUnsub = [];
     if (this.dc) { try { this.dc.close(); } catch (e) {} }
     if (this.pc) { try { this.pc.close(); } catch (e) {} }
     this.dc = null; this.pc = null;
