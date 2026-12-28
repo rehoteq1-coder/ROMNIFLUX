@@ -6,7 +6,7 @@ import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js?v=2';
 import { Recorder } from './engine/recorder.js?v=2';
 import { aiRun } from './engine/operator.js?v=2';
-import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
+import { addCamera, addDesktop, addColor, addFile, listCameras, addLineIn, listLineIns } from './engine/media.js?v=2';
 import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
@@ -28,7 +28,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 28 2026 4:05 PM WAT · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 4:05 PM WAT · v105 · PC line-in: the sound department's mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -165,6 +165,7 @@ async function boot() {
   })();
   await refreshCameras();
   fillColorPalette();
+  refreshLineIns();
   meterLoop();
   applySeason();
   restoreLocks();
@@ -180,6 +181,34 @@ function addSourceStream(src) {
   renderSources();
   return id;
 }
+
+/* PC line-in (v105): dropdown + add button on the Audio desk. The feed rides
+   into the master mix on its own fader, so the recording and the stream carry
+   the sound department's line together with the phone mics. */
+async function refreshLineIns() {
+  try {
+    const ins = await listLineIns();
+    const sel = $('line-in-select');
+    if (!sel) return;
+    sel.innerHTML = ins.map(d => `<option value="${d.deviceId}">${d.label}</option>`).join('')
+      || '<option value="">no input device found</option>';
+  } catch (e) { /* device list can fail before permission; the Add button still works on default */ }
+}
+async function addPcLineIn() {
+  const sel = $('line-in-select');
+  const id = sel ? sel.value : '';
+  if (!id) { log('PC line-in: no audio input device found on this PC'); return; }
+  try {
+    const src = await addLineIn('PC line-in', id);
+    addSourceStream(src);
+    log('PC line-in added: it rides into the master mix on its own fader in the Audio desk');
+    refreshLineIns(); /* device labels only appear once the browser granted access */
+  } catch (e) {
+    log('PC line-in: could not open the input (' + ((e && e.name) || '') + ') - allow microphone access and check the jack');
+  }
+}
+$('line-in-add').onclick = addPcLineIn;
+try { navigator.mediaDevices.addEventListener('devicechange', refreshLineIns); } catch (e) {}
 
 async function refreshCameras() {
   const cams = await listCameras();

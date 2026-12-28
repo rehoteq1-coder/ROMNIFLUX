@@ -734,6 +734,11 @@
     <div class="panel-h" id="audio-panel-h" data-page="audio">Audio desk (mixer)</div>
     <div id="audio-panel">
       <div id="audio-strips"></div>
+      <div style="display:flex; gap:6px; margin-top:10px;">
+        <select id="line-in-select" style="flex:1; font-size:12px;" title="The PC audio input the sound department's cable feeds"></select>
+        <button id="line-in-add" style="white-space:nowrap;">Add PC line-in</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:4px;">The mixer cable must reach the PC's mic or line-in jack (pink or blue) or a USB sound adapter; the earphone jack is an output and hears nothing.</div>
       <div class="panel-h" style="margin-top:10px;">Master</div>
       <div class="aud-master-row">
         <div class="aud-meter" data-meter="master" style="height:56px;"><i></i><b data-peak="master"></b></div>
@@ -843,7 +848,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=96"></script>
+<script type="module" src="src/main.js?v=97"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
