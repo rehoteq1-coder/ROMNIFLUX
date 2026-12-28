@@ -162,11 +162,12 @@ export class CompanionHub {
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         base.child('studio_answer').set({ type: answer.type, sdp: answer.sdp, oid: offer.oid || null });
-        /* More live cameras than one link can carry at full rate: tell every
-           phone to send lighter so all of them keep moving. */
+        /* The phone leg is local WiFi (hotspot), not the internet uplink, so
+           cameras may send full-quality pictures; the guard on the broadcast
+           leg protects the internet side. 4 phones still share, but generously. */
         if (this.db && this.codes && this.codes.size) {
           const n = this.codes.size;
-          const hint = n <= 1 ? 700000 : (n === 2 ? 400000 : 280000);
+          const hint = n <= 1 ? 3500000 : (n === 2 ? 2500000 : (n === 3 ? 2000000 : 1800000));
           this.codes.forEach(c => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
         }
       } catch (e) {

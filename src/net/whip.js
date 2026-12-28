@@ -170,7 +170,7 @@ export class WhipPublisher {
 
   _caps() {
     const q = (this._last && this._last.quality) || 'high';
-    return q === 'light' ? [1200000, 900000, 650000, 450000] : [2500000, 1800000, 1200000, 800000];
+    return q === 'light' ? [1200000, 900000, 650000, 450000] : [4000000, 2800000, 1800000, 1000000];
   }
 
   async _applyRate(bps) {

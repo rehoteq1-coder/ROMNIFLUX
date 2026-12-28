@@ -53,8 +53,8 @@
   <div class="panel" id="qualpanel" style="display:none">
     <label>QUALITY</label>
     <select id="quality">
-      <option value="1080">1080p — best picture, strongest Wi-Fi</option>
-      <option value="720" selected>720p — balanced</option>
+      <option value="1080" selected>1080p — best picture, strongest Wi-Fi</option>
+      <option value="720">720p — balanced</option>
       <option value="480">480p — weak Wi-Fi</option>
     </select>
   </div>
@@ -99,6 +99,7 @@ async function ensureMedia() {
   if (videoTrack && videoTrack.readyState === 'live') return;
   const stream = await navigator.mediaDevices.getUserMedia(constraints());
   videoTrack = stream.getVideoTracks()[0];
+  RATE = rateFor(Number($('quality').value));
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const src = audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
@@ -113,7 +114,8 @@ async function ensureMedia() {
   status(`Camera live · ${st.width || '?'}x${st.height || '?'} · connecting…`);
 }
 
-let RATE = 700000, rateCb = null;
+let RATE = 1800000, rateCb = null;
+function rateFor(h) { return h >= 1080 ? 2500000 : (h >= 720 ? 1800000 : 900000); }
 /* Under WiFi pressure the sender's default would rather stall (delay grows)
    than drop detail; a live camera wants the opposite: keep the frame rate,
    soften the picture. */
@@ -333,7 +335,7 @@ $('flip').onclick = async () => {
 };
 
 $('quality').onchange = async () => {
-  try { const r = await swapVideo(); status(`Quality ${$('quality').value}p · ${r}`, 'ok'); }
+  try { const r = await swapVideo(); RATE = rateFor(Number($('quality').value)); if (pc) tuneSender(); status(`Quality ${$('quality').value}p · ${r}`, 'ok'); }
   catch (e) { status('Quality change failed: ' + (e.name || '') + ' ' + e.message, 'bad'); }
 };
 
