@@ -46,7 +46,7 @@ input { background:#0d1020; color:#e2e8f0; border:1px solid #334155; border-radi
 <script>
 const FB_CONFIG = { apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU', authDomain: 'romniflux.firebaseapp.com', databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'romniflux', storageBucket: 'romniflux.firebasestorage.app' };
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
-let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, pairing = false, tries = 0;
+let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, staleTimer = null, pairing = false, tries = 0;
 const $ = id => document.getElementById(id);
 
 function loadSdk() {
@@ -104,7 +104,7 @@ async function pairInner() {
   $('link').style.color = '';
   pc = new RTCPeerConnection(ICE);
   dc = pc.createDataChannel('ctrl');
-  dc.onopen = () => { tries = 0; $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
+  dc.onopen = () => { tries = 0; clearTimeout(staleTimer); $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
   dc.onclose = () => { $('link').textContent = 'link closed'; scheduleRetry(); };
   dc.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) {} };
   pc.onicecandidate = e => { if (e.candidate) base.child('remote_ice').push(e.candidate.toJSON()).catch(() => {}); };
@@ -130,6 +130,15 @@ async function pairInner() {
     if (c && pc && pc.remoteDescription) { try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {} }
   });
   unsub.push(() => iceRef.off('child_added', cb2));
+  /* v108: a tab left knocking on a code nobody answers (the studio desk was
+     closed and reopened, so its code changed) must say so instead of sitting
+     on reaching the studio forever. */
+  clearTimeout(staleTimer);
+  staleTimer = setTimeout(() => {
+    if (dc && dc.readyState === 'open') return;
+    $('link').textContent = 'still reaching the studio - check the code on this tab matches the remote desk code on the studio screen; if the desk was closed and opened again, its code changed';
+    $('link').style.color = '#fbbf24';
+  }, 15000);
 }
 function scheduleRetry() {
   if (!wantOn || retryTimer) return;
@@ -138,6 +147,7 @@ function scheduleRetry() {
   retryTimer = setTimeout(() => { retryTimer = null; if (wantOn) pair().catch(() => scheduleRetry()); }, delay);
 }
 function cleanup() {
+  clearTimeout(staleTimer);
   unsub.forEach(f => { try { f(); } catch (e) {} }); unsub = [];
   if (dc) { try { dc.close(); } catch (e) {} }
   if (pc) { try { pc.close(); } catch (e) {} }
