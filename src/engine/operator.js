@@ -35,8 +35,12 @@ function findSource(t, env) {
   return null;
 }
 
-export function aiRun(raw, env) {
-  const t = String(raw || '').toLowerCase().replace(/[.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+export function aiRun(rawIn, env) {
+  // keep the typed case for anything that goes on air (lower third, ticker);
+  // match on a lowercased copy only
+  const raw = String(rawIn || '').replace(/[.,!?;]+/g, (c, i, s) => c).trim();
+  const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+  const t = norm(raw.replace(/[.,!?;:]+/g, ' '));
   if (!t) return 'Type a command and send it.';
   const say = (s) => { try { env.log('AI: ' + s); } catch (e) {} return s; };
 
@@ -47,7 +51,7 @@ export function aiRun(raw, env) {
 
   if (/\b(ticker|scroll(?:ing)? (?:message|text)|info bar)\b/.test(t)) {
     if (/\b(hide|off|stop|clear|remove|take off)\b/.test(t)) { env.tickerOff(); return say('ticker off'); }
-    const m = t.match(/(?:ticker|scroll(?:ing)? (?:message|text)|info bar)\s*(.*)$/);
+    const m = raw.match(/(?:[Tt]icker|[Ss]croll(?:ing)? (?:[Mm]essage|[Tt]ext)|[Ii]nfo [Bb]ar)\s*(.*)$/);
     const text = m && m[1] ? m[1].trim() : '';
     if (text && !/^(on|show)\b/.test(text)) { env.tickerOn(text); return say(`ticker on: ${text}`); }
     env.tickerOn(null); return say('ticker on');
@@ -55,7 +59,7 @@ export function aiRun(raw, env) {
 
   if (/\b(lower ?third|third bar|name ?plate)\b/.test(t)) {
     if (/\b(hide|off|stop|clear|remove|take off|down)\b/.test(t)) { env.ltHide(); return say('lower third hidden'); }
-    const m = t.match(/(?:lower ?third|third bar|name ?plate)\s*(.*)$/);
+    const m = raw.match(/(?:[Ll]ower ?[Tt]hird|[Tt]hird [Bb]ar|[Nn]ame ?[Pp]late)\s*(.*)$/);
     const rest = m && m[1] ? m[1].trim() : '';
     if (rest && !/^(on|show|up|put)\b/.test(rest)) {
       const parts = rest.split(/\s*(?:,|\|| - )\s*/);

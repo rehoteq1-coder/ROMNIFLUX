@@ -5,7 +5,7 @@ import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js?v=2';
 import { Recorder } from './engine/recorder.js?v=2';
-import { aiRun } from './engine/operator.js?v=1';
+import { aiRun } from './engine/operator.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
