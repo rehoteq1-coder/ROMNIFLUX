@@ -37,6 +37,7 @@
   <div class="controls" id="controls" style="display:none">
     <button id="flip">FLIP CAMERA</button>
     <button id="mute">MUTE MIC</button>
+    <button id="photo">PHOTO</button>
   </div>
   <div class="panel" id="audiopanel" style="display:none">
     <label>MIC LEVEL</label>
@@ -328,6 +329,28 @@ async function swapVideo() {
   return `${st.width || '?'}x${st.height || '?'}`;
 }
 
+/* v109: photo - save a still of the live feed while on air. The still is
+   taken from the video feed itself, so it is as sharp as the stream (about
+   1080p), not the phone camera's full photo resolution. */
+$('photo').onclick = async () => {
+  const v = $('preview');
+  if (!v || !v.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(async b => {
+    if (!b) return;
+    const name = 'romniflux-photo-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+    const f = new File([b], name, { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); } catch (e) {}
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  }, 'image/jpeg', 0.92);
+};
 $('flip').onclick = async () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   try { const r = await swapVideo(); status(`Camera flipped · ${r}`, 'ok'); }

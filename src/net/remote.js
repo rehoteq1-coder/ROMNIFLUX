@@ -12,7 +12,7 @@ const FB_CONFIG = {
   projectId: 'romniflux',
   storageBucket: 'romniflux.firebasestorage.app'
 };
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 
 export class RemoteHub {
   constructor(hooks = {}) {

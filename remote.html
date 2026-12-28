@@ -45,7 +45,7 @@ input { background:#0d1020; color:#e2e8f0; border:1px solid #334155; border-radi
 </div>
 <script>
 const FB_CONFIG = { apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU', authDomain: 'romniflux.firebaseapp.com', databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'romniflux', storageBucket: 'romniflux.firebasestorage.app' };
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, staleTimer = null, pairing = false, tries = 0;
 const $ = id => document.getElementById(id);
 
