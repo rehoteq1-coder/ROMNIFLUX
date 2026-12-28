@@ -5,7 +5,8 @@ export class AudioDesk {
   constructor() {
     this.ctx = null;
     this.master = null;
-    this.channels = new Map(); // id -> {src,gain,analyser,data,vol,muted,peak}
+    this.channels = new Map(); // id -> {src,gain,analyser,mon,data,vol,muted,peak}
+    this.soloId = null;
     this.masterPeak = 0;
   }
 
@@ -19,6 +20,9 @@ export class AudioDesk {
     document.addEventListener('visibilitychange', revive);
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.9;
+    /* Headphone/monitor bus (v2): every channel feeds it through its own gate,
+       so S (solo) can silence the other channels in the speakers only. The
+       broadcast taps on master keep every channel the fader allows. */
     /* Speaker monitor: the mixed program audio used to feed the laptop's own
        speakers unconditionally. With a live microphone in the mix that is a
        feedback loop — the room hears itself a beat late, and that echo is
@@ -27,6 +31,7 @@ export class AudioDesk {
        broadcast, recording and captions taps are separate branches and keep
        flowing either way. */
     this.monitorOn = false;
+    this.monBus = this.ctx.createGain(); this.monBus.gain.value = 1;
     this._monitorConnect();
     /* Master meter tap: the analyser sits on a dead-end (silent) branch so the
        audible path is untouched, but the desk can read the true program level. */
@@ -46,7 +51,9 @@ export class AudioDesk {
     const analyser = this.ctx.createAnalyser(); analyser.fftSize = 512;
     const data = new Uint8Array(analyser.frequencyBinCount);
     src.connect(gain); gain.connect(analyser); analyser.connect(this.master);
-    this.channels.set(id, { src, gain, analyser, data, vol: 1, muted: false, peak: 0 });
+    const mon = this.ctx.createGain(); mon.gain.value = 1;
+    gain.connect(mon); mon.connect(this.monBus);
+    this.channels.set(id, { src, gain, analyser, mon, data, vol: 1, muted: false, peak: 0 });
   }
 
   detach(id) {
@@ -54,6 +61,7 @@ export class AudioDesk {
     try { ch.src.disconnect(); } catch (e) {}
     try { ch.gain.disconnect(); } catch (e) {}
     try { ch.analyser.disconnect(); } catch (e) {}
+    try { ch.mon.disconnect(); } catch (e) {}
     this.channels.delete(id);
   }
 
@@ -61,11 +69,19 @@ export class AudioDesk {
   setMuted(id, m) { const ch = this.channels.get(id); if (!ch) return; ch.muted = m; ch.gain.gain.value = m ? 0 : (ch.vol != null ? ch.vol : 1); }
   isMuted(id) { const ch = this.channels.get(id); return !!(ch && ch.muted); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
+  volOf(id) { const ch = this.channels.get(id); return ch ? ch.vol : null; }
+  /* S (solo): hear one channel alone in the monitor speakers. Broadcast is
+     never touched, so a forgotten solo cannot silence the stream. */
+  setSolo(id) {
+    this.soloId = (id == null) ? null : String(id);
+    for (const [k, ch] of this.channels) ch.mon.gain.value = (this.soloId == null || String(k) === this.soloId) ? 1 : 0;
+  }
+  soloOf(id) { return this.soloId != null && String(id) === this.soloId; }
 
   _monitorConnect() {
-    if (!this.ctx || !this.master) return;
-    try { this.master.disconnect(this.ctx.destination); } catch (e) {}
-    if (this.monitorOn) this.master.connect(this.ctx.destination);
+    if (!this.ctx || !this.monBus) return;
+    try { this.monBus.disconnect(this.ctx.destination); } catch (e) {}
+    if (this.monitorOn) this.monBus.connect(this.ctx.destination);
   }
   setMonitor(on) {
     this.monitorOn = !!on;

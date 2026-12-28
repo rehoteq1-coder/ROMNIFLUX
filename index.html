@@ -63,6 +63,17 @@
   .meter { position:relative; height:10px; border-radius:3px; overflow:hidden; margin-top:4px; background:linear-gradient(90deg,#16a34a 0%,#22c55e 55%,#eab308 72%,#ef4444 88%); }
   .meter > i { position:absolute; right:0; top:0; bottom:0; width:100%; background:var(--bg); }
   .meter > b { position:absolute; top:0; bottom:0; width:2px; left:0; background:rgba(255,255,255,.9); }
+  #audio-strips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .aud-strip { width:78px; background:var(--surface); border:1px solid var(--rim); border-radius:8px; padding:6px 4px 7px; display:flex; flex-direction:column; align-items:center; gap:5px; }
+  .aud-name { font-size:10px; color:#cbd5e1; max-width:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .aud-meter { position:relative; width:14px; height:64px; border-radius:4px; overflow:hidden; border:1px solid var(--rim); background:linear-gradient(#ef4444, #eab308 55%, #22c55e 85%); }
+  .aud-meter i { position:absolute; top:0; left:0; right:0; height:100%; background:#0b1020; }
+  .aud-meter b { position:absolute; left:0; right:0; height:2px; background:rgba(255,255,255,.92); top:100%; }
+  .aud-fader { writing-mode: vertical-lr; direction: rtl; width:24px; height:64px; accent-color:var(--cyan); }
+  .aud-btns { display:flex; gap:4px; }
+  .aud-btns button { font-size:10px; padding:3px 9px; border-radius:6px; }
+  .aud-btns button.on { border-color:var(--cyan); color:var(--cyan); font-weight:700; }
+  .aud-master-row { display:flex; align-items:center; gap:10px; margin-top:8px; }
   .source-row button.muted-on { color:#f87171; border-color:#f87171; }
   .code-big { font-size:28px; font-weight:800; color:var(--cyan); letter-spacing:6px; }
   #log { font-family:monospace; font-size:11px; color:var(--t3); white-space:pre-wrap; max-height:90px; overflow-y:auto; }
@@ -697,6 +708,17 @@
       </div>
       <div class="muted" style="font-size:11px; margin-top:6px;">The slideshow sits in the Sources list; Fill, Zoom and ROT work on it there like any screen.</div>
     </div>
+    <div class="panel-h" id="audio-panel-h" data-page="audio">Audio desk (mixer)</div>
+    <div id="audio-panel">
+      <div id="audio-strips"></div>
+      <div class="panel-h" style="margin-top:10px;">Master</div>
+      <div class="aud-master-row">
+        <div class="aud-meter" data-meter="master" style="height:56px;"><i></i><b data-peak="master"></b></div>
+        <input type="range" class="aud-fader" id="aud-master-fader" min="0" max="100" value="90"/>
+        <button id="aud-monitor" title="Let the laptop speakers hear the mix; keep it off while a microphone is live">Speakers: off</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:8px;">Faders, M and S here drive the same mix as the source rows. S soloes a channel in your speakers only; what goes on air never changes.</div>
+    </div>
     <div class="panel-h" id="ptz-panel-h" style="margin-top:14px;" data-page="cams">Camera desk (PTZ)</div>
     <div id="ptz-panel">
       <select id="ptz-cam" style="width:100%;"></select>
@@ -798,7 +820,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=93"></script>
+<script type="module" src="src/main.js?v=94"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

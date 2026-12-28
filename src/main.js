@@ -3,7 +3,7 @@ import { Compositor } from './engine/compositor.js?v=17';
 import { CaptionDesk } from './engine/captions.js?v=5';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
-import { AudioDesk } from './engine/audio-desk.js';
+import { AudioDesk } from './engine/audio-desk.js?v=2';
 import { Recorder } from './engine/recorder.js?v=2';
 import { addCamera, addDesktop, addColor, addFile, listCameras } from './engine/media.js';
 import { addSlideshow } from './engine/slideshow.js?v=3';
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 28 2026 2:45 PM WAT · v100 · camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 3:15 PM WAT · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -254,7 +254,7 @@ function renderSources() {
         <button data-act="mute" data-id="${s.id}" class="${studio.audio.isMuted(s.id) ? 'muted-on' : ''}" title="Mute this source">M</button>
         <button data-act="del" data-id="${s.id}">✕</button>
       </span>
-      <input type="range" data-gain="1" min="0" max="100" value="100" style="width:70px"/>
+      <input type="range" data-gain="1" min="0" max="100" value="${Math.round(((studio.audio.volOf && studio.audio.volOf(s.id)) || 1) * 100)}" style="width:70px"/>
       <span class="meter" data-meter="${s.id}"><b data-peak="${s.id}"></b><i></i></span>
     </div>`).join('') || '<div class="muted">No sources yet. Add a camera, colour mat or file.</div>';
   document.querySelectorAll('#source-list select[data-zoom]').forEach(sel => {
@@ -445,7 +445,8 @@ $('slides-strip').addEventListener('click', (e) => {
 $('slides-prev').onclick = () => { if (!slides) return; slides.api.prev(); renderSlides(); };
 $('slides-next').onclick = () => { if (!slides) return; slides.api.next(); renderSlides(); };
 $('slides-onair').onclick = () => { if (!slides) return; takeToProgram(slides.srcId); };
-$('slides-auto').onchange = (e) => { if (!slides) return; slides.api.startAuto(Number(e.target.value)); log('slide show: ' + (Number(e.target.value) ? 'every ' + e.target.value + ' seconds' : 'manual')); };
+$('slides-auto').onchange = (e) => { if (!slides) return; slides.api.startAuto(Number(e.target.value)); log('slide show: ' + (Number(e.target.value) ? 'every ' + e.target.value + ' seconds' : 'manual'));
+  if (Number(e.target.value) && slides.api.count() < 2) log('slide show: with ' + slides.api.count() + ' photo on the show there is nothing to change yet; add a second photo and it starts moving'); };
 renderSlides();
 
 /* Transitions */
@@ -461,23 +462,105 @@ function meterLoop() {
     const st = studio.comp.state();
     st.sources.forEach(s => {
       const lv = studio.audio.level(s.id);
-      const bar = document.querySelector(`[data-meter="${s.id}"]`);
-      if (bar && lv != null) {
-        bar.querySelector('i').style.width = `${100 - Math.round(lv * 100)}%`;
+      if (lv == null) return;
+      document.querySelectorAll(`[data-meter="${s.id}"]`).forEach(bar => {
         const pk = bar.querySelector('b');
-        if (pk) pk.style.left = `${Math.round(studio.audio.peak(s.id) * 100)}%`;
+        if (bar.classList.contains('aud-meter')) {
+          bar.querySelector('i').style.height = `${100 - Math.round(lv * 100)}%`;
+          if (pk) pk.style.top = `${100 - Math.round(studio.audio.peak(s.id) * 100)}%`;
+        } else {
+          bar.querySelector('i').style.width = `${100 - Math.round(lv * 100)}%`;
+          if (pk) pk.style.left = `${Math.round(studio.audio.peak(s.id) * 100)}%`;
+        }
+      });
+    });
+    const ml = studio.audio.masterLevel();
+    document.querySelectorAll('[data-meter="master"]').forEach(mbar => {
+      if (ml == null) return;
+      const pk = mbar.querySelector('b');
+      if (mbar.classList.contains('aud-meter')) {
+        mbar.querySelector('i').style.height = `${100 - Math.round(ml * 100)}%`;
+        if (pk) pk.style.top = `${100 - Math.round(studio.audio.masterPeakLevel() * 100)}%`;
+      } else {
+        mbar.querySelector('i').style.width = `${100 - Math.round(ml * 100)}%`;
+        if (pk) pk.style.left = `${Math.round(studio.audio.masterPeakLevel() * 100)}%`;
       }
     });
-    const mbar = document.querySelector('[data-meter="master"]');
-    const ml = studio.audio.masterLevel();
-    if (mbar && ml != null) {
-      mbar.querySelector('i').style.width = `${100 - Math.round(ml * 100)}%`;
-      const pk = mbar.querySelector('b');
-      if (pk) pk.style.left = `${Math.round(studio.audio.masterPeakLevel() * 100)}%`;
-    }
+    const sig = st.sources.map((s) => s.id + ':' + ((studio.audio.volOf && studio.audio.volOf(s.id)) != null ? 1 : 0)).join('|');
+    if (sig !== audioSig) { audioSig = sig; if (curPage === 'audio') renderAudioDesk(); }
   }, 150);
   statsLoop();
 }
+
+/* Audio desk page (v101): a real mixer, vMix style. Same mix, same desk,
+   just laid out the way an operator reads it: one strip per sound source
+   with a fader, a live meter, M and S, and a master strip. */
+let audioSig = '';
+function renderAudioDesk() {
+  const el = document.getElementById('audio-strips'); if (!el) return;
+  const st = studio.comp.state();
+  const rows = st.sources.filter((s) => ['camera', 'companion', 'media', 'file', 'mic', 'screen'].includes(s.type) || (studio.audio.volOf && studio.audio.volOf(s.id) != null));
+  el.innerHTML = rows.map((s) => {
+    const vol = Math.round(((studio.audio.volOf && studio.audio.volOf(s.id)) || 1) * 100);
+    const muted = studio.audio.isMuted(s.id);
+    const solo = studio.audio.soloOf && studio.audio.soloOf(s.id);
+    return `<div class="aud-strip">
+      <span class="aud-name" title="${s.label}">${s.label}</span>
+      <div class="aud-meter" data-meter="${s.id}"><i></i><b data-peak="${s.id}"></b></div>
+      <input type="range" class="aud-fader" data-afader="${s.id}" min="0" max="100" value="${vol}"/>
+      <div class="aud-btns">
+        <button data-amute="${s.id}" class="${muted ? 'on' : ''}" title="Mute: takes this channel off air">M</button>
+        <button data-asolo="${s.id}" class="${solo ? 'on' : ''}" title="Solo in your speakers only; what goes on air never changes">S</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="muted" style="font-size:11px;">No sound sources yet. Add a camera, phone or media and they appear here.</div>';
+  const mb = document.getElementById('aud-monitor');
+  if (mb) mb.textContent = studio.audio.monitorOn ? 'Speakers: on' : 'Speakers: off';
+}
+(function wireAudioDesk() {
+  const panel = document.getElementById('audio-panel'); if (!panel) return;
+  panel.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-amute]');
+    if (m) {
+      const id = Number(m.dataset.amute);
+      studio.audio.setMuted(id, !studio.audio.isMuted(id));
+      const lab = (studio.comp.state().sources.find((x) => x.id === id) || {}).label || 'channel';
+      renderAudioDesk(); renderSources();
+      log('audio desk: ' + lab + (studio.audio.isMuted(id) ? ' muted, it is off air' : ' unmuted, it is back on'));
+      return;
+    }
+    const so = e.target.closest('[data-asolo]');
+    if (so) {
+      const id = Number(so.dataset.asolo);
+      studio.audio.setSolo(studio.audio.soloOf(id) ? null : id);
+      renderAudioDesk();
+      log(studio.audio.soloOf(id) ? 'audio desk: solo on - your speakers hear only that channel, on air nothing changed' : 'audio desk: solo off - your speakers hear the full mix again');
+      return;
+    }
+  });
+  panel.addEventListener('input', (e) => {
+    if (!e.target.dataset || e.target.dataset.afader == null) return;
+    const id = Number(e.target.dataset.afader);
+    studio.audio.setGain(id, Number(e.target.value) / 100);
+    const row = document.querySelector(`#source-list .source-row[data-id="${id}"] input[data-gain]`);
+    if (row) row.value = e.target.value;
+  });
+  const mf = document.getElementById('aud-master-fader');
+  if (mf) mf.addEventListener('input', () => {
+    studio.audio.setMaster(Number(mf.value) / 100);
+    const mv = document.getElementById('master-v'); if (mv) mv.textContent = mf.value;
+    const sf = document.getElementById('master-fader'); if (sf) sf.value = mf.value;
+  });
+  const mon = document.getElementById('aud-monitor');
+  if (mon) mon.addEventListener('click', () => {
+    const on = !studio.audio.monitorOn;
+    studio.audio.setMonitor(on);
+    try { lsSet(MONITOR_KEY, JSON.stringify({ on })); } catch (err) {}
+    const dd = document.getElementById('monitor-mode'); if (dd) dd.value = on ? 'on' : 'off';
+    mon.textContent = on ? 'Speakers: on' : 'Speakers: off';
+    log(on ? 'speaker monitor on - use headphones while a microphone is live' : 'speaker monitor off - the laptop stays silent, the stream keeps its audio');
+  });
+})();
 
 /* Graphs: program fps and outgoing send rate, one sample a second, 90 s of history */
 const statsSamples = [];
@@ -538,6 +621,7 @@ const MONITOR_KEY = 'romniflux.monitor';
 if ($('monitor-mode')) $('monitor-mode').addEventListener('change', () => {
   const on = $('monitor-mode').value === 'on';
   studio.audio.setMonitor(on);
+  const ab = document.getElementById('aud-monitor'); if (ab) ab.textContent = on ? 'Speakers: on' : 'Speakers: off';
   try { lsSet(MONITOR_KEY, JSON.stringify({ on })); } catch (e) {}
   log(on ? 'speaker monitor on - use headphones while a microphone is live' : 'speaker monitor off - the laptop stays silent, the stream keeps its audio');
 });
@@ -1334,6 +1418,7 @@ const PAGES = [
   { id: 'onair', label: 'On air' },
   { id: 'cams', label: 'Cameras' },
   { id: 'caps', label: 'Captions' },
+  { id: 'audio', label: 'Audio' },
   { id: 'slides', label: 'Slides' },
   { id: 'stream', label: 'Stream' },
   { id: 'studio', label: 'Studio' }
@@ -1355,6 +1440,7 @@ function setPage(p, save = true) {
     }
   });
   document.querySelectorAll('#pagebar button').forEach((b) => b.classList.toggle('on', b.dataset.page === p));
+  if (p === 'audio') renderAudioDesk();
 }
 (function initPages() {
   const bar = document.getElementById('pagebar');
