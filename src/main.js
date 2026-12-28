@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 28 2026 2:30 PM WAT · v100 · camera self-reconnect: a phone that drops comes back on its own, the Sunday killer was a stuck pairing flag; studio clears dead links; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 2:45 PM WAT · v100 · camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -123,6 +123,9 @@ async function boot() {
   setInterval(() => {
     const now = Date.now(); const parts = [];
     linkHealth.forEach((st, code) => {
+      /* v100: a camera that left the link is offline, not squeezing forever;
+         drop its stale counter so the report shows the truth. */
+      if (!studio.companions.peers.has(code)) { linkHealth.delete(code); return; }
       st.events = st.events.filter(e => now - e.t <= 10 * 60 * 1000);
       let n = st.events.length, longest = st.events.reduce((m, e) => Math.max(m, e.ms), 0);
       if (st.started) { n++; longest = Math.max(longest, now - st.started); }

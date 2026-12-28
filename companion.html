@@ -410,9 +410,18 @@ function retry() {
 /* v100 backstop: if the link died while no statechange event woke us (screen
    off, throttled timers), the retry loop still comes back. Only a camera
    that has been on air before auto-retries; a fresh page waits for Start. */
+let lastRevive = 0;
 setInterval(() => {
   if (!code || pairing || !hadConnected) return;
-  if (pc && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) retry();
+  if (pc && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) { retry(); return; }
+  /* v100: a live link that stopped sending pictures means the phone's camera
+     itself stopped (screen locked, battery flat, another app took it). Bring
+     the capture back on its own; the picture returns without a re-pair. */
+  if (videoTrack && videoTrack.muted && Date.now() - lastRevive > 30000) {
+    lastRevive = Date.now();
+    status('Camera stopped sending — bringing it back…');
+    swapVideo().then(() => { if (pc) tuneSender(); }).catch(() => {});
+  }
 }, 10000);
 
 $('go').onclick = start;
