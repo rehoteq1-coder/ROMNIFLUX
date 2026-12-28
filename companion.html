@@ -77,6 +77,10 @@ let db = null, pc = null, videoTrack = null, audioTrack = null;
 let facing = 'environment', micGainNode = null, audioCtx = null, code = null, muted = false;
 let oid = null, answerCb = null, iceCb = null, base = null, staleTimer = null;
 let wakeLock = null, pairing = false, lastRetryAt = 0, badSince = 0;
+let pairEpoch = 0, hadConnected = false;   /* v100: a stuck network must never freeze the retry loop */
+function withTimeout(p, ms, what) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what || 'timed out')), ms))]);
+}
 
 function status(s, cls) { const el = $('status'); el.textContent = s; el.className = cls || ''; }
 
@@ -169,16 +173,18 @@ function loadFirebase() {
 async function pair() { if (LOCAL) return pairLocal(); return pairFirebase(); }
 
 async function pairFirebase() {
+  const my = ++pairEpoch;   /* v100: a newer attempt always supersedes this one */
   base = db.ref(`omniflux/sessions/${code}`);
   oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   if (answerCb) base.child('studio_answer').off('value', answerCb);
   if (iceCb) base.child('studio_ice').off('child_added', iceCb);
   if (rateCb) base.child('bitrate_hint').off('value', rateCb);
-  await Promise.all([
+  await withTimeout(Promise.all([
     base.child('studio_answer').remove(),
     base.child('studio_ice').remove(),
     base.child('companion_ice').remove()
-  ]).catch(() => {});
+  ]).catch(() => {}), 8000, 'network stuck');
+  if (pairEpoch !== my) return;   /* a newer attempt took over */
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE);
   pc.addTrack(videoTrack, new MediaStream([videoTrack]));
@@ -186,15 +192,20 @@ async function pairFirebase() {
   pc.onicecandidate = e => { if (e.candidate) base.child('companion_ice').push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
-    if (pc.connectionState === 'connected') { tuneSender(); reacquireWake(); }
+    if (pc.connectionState === 'connected') { hadConnected = true; tuneSender(); reacquireWake(); }
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') {
       setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
     }
   };
   const offer = await pc.createOffer();
+  if (pairEpoch !== my) return;
   await pc.setLocalDescription(offer);
-  await base.child('companion_offer').set({ type: offer.type, sdp: offer.sdp, oid, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' });
+  if (pairEpoch !== my) return;
+  /* v100: the offer upload is the one await that used to hang forever on a
+     dead network and freeze the pairing flag. It now settles in 10s. */
+  await withTimeout(base.child('companion_offer').set({ type: offer.type, sdp: offer.sdp, oid, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' }), 10000, 'network stuck, retrying');
+  if (pairEpoch !== my) return;
   publishOrient();
   if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
   answerCb = snap => {
@@ -227,6 +238,7 @@ async function pairFirebase() {
 
 /* LAN-only pairing against the studio laptop's little server. */
 async function pairLocal() {
+  const my = ++pairEpoch;
   oid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE);
@@ -235,17 +247,20 @@ async function pairLocal() {
   pc.onicecandidate = e => { if (e.candidate) fetch(`/signal/${code}/companion_ice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c: e.candidate.toJSON() }) }).catch(() => {}); };
   pc.onconnectionstatechange = () => {
     status(stateLabel(pc.connectionState), pc.connectionState === 'connected' ? 'ok' : '');
-    if (pc.connectionState === 'connected') { tuneSender(); reacquireWake(); }
+    if (pc.connectionState === 'connected') { hadConnected = true; tuneSender(); reacquireWake(); }
     if (pc.connectionState === 'failed') retry();
     if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc && ['disconnected', 'failed', 'closed'].includes(pc.connectionState)) retry(); }, 4000);
   };
   const offer = await pc.createOffer();
+  if (pairEpoch !== my) return;
   await pc.setLocalDescription(offer);
-  await fetch(`/signal/${code}/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oid, type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' }) }).catch(() => {});
+  if (pairEpoch !== my) return;
+  await withTimeout(fetch(`/signal/${code}/offer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oid, type: offer.type, sdp: offer.sdp, device: navigator.userAgent.includes('Android') ? 'Android' : 'Phone' }) }).catch(() => {}), 10000, 'network stuck');
+  if (pairEpoch !== my) return;
   publishOrient();
   if (screen.orientation) screen.orientation.addEventListener('change', publishOrient);
   let got = false;
-  for (let i = 0; i < 120 && !got; i++) {
+  for (let i = 0; i < 120 && !got && pairEpoch === my; i++) {
     await new Promise(r => setTimeout(r, 500));
     try {
       const r = await fetch(`/signal/${code}/answer`);
@@ -365,13 +380,14 @@ async function reacquireWake() {
   } catch (e) {}
 }
 
-/* v45: the auto-rejoin watchdog is gone, by the operator's call. A weak link
-   now shows as a held picture, never a teardown; if a link truly dies, the
-   phone re-pairs by hand with one tap on Start. */
+/* v100: the phone re-pairs on its own when the link dies. A weak link shows
+   as a held picture, never a teardown; a dead link retries by itself until
+   the network returns. Coming back to the page kicks a retry at once. */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   reacquireWake();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  if (hadConnected && pc && pc.connectionState !== 'connected') retry();
 });
 
 function retry() {
@@ -382,8 +398,22 @@ function retry() {
   if (now - lastRetryAt < 3000) return;
   pairing = true; lastRetryAt = now;
   status('Reconnecting…');
-  Promise.resolve(pair()).catch(() => {}).finally(() => { pairing = false; });
+  /* v100: one hung pairing attempt used to block every future retry, so a
+     camera that dropped never came back. Every attempt now settles within
+     15s and the loop keeps cycling until the link returns. */
+  Promise.race([
+    Promise.resolve(pair()).catch(() => {}),
+    new Promise(res => setTimeout(res, 15000))
+  ]).finally(() => { pairing = false; });
 }
+
+/* v100 backstop: if the link died while no statechange event woke us (screen
+   off, throttled timers), the retry loop still comes back. Only a camera
+   that has been on air before auto-retries; a fresh page waits for Start. */
+setInterval(() => {
+  if (!code || pairing || !hadConnected) return;
+  if (pc && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) retry();
+}, 10000);
 
 $('go').onclick = start;
 const qrCode = new URLSearchParams(location.search).get('code');

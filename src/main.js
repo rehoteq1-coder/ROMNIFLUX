@@ -14,7 +14,7 @@ import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=5';
 import { StingerBoard } from './engine/stinger.js?v=1';
-import { CompanionHub } from './net/companion.js?v=4';
+import { CompanionHub } from './net/companion.js?v=5';
 import { RemoteHub } from './net/remote.js?v=4';
 import { DisplayFeed } from './net/display.js?v=7';
 
@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 27 2026 1:25 PM WAT · v99 · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 28 2026 2:30 PM WAT · v100 · camera self-reconnect: a phone that drops comes back on its own, the Sunday killer was a stuck pairing flag; studio clears dead links; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -139,11 +139,11 @@ async function boot() {
     if (m) { const slot = (studio.slots || []).find(x => x.code === m[1]); if (slot) { slotState(slot, 'waiting'); toggleSlotBody(slot, true); } }
   };
   (async () => {
-    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html`;
+    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html?v=5`;
     if (LOCAL_MODE) {
       try {
         const j = await (await fetch('/lanips')).json();
-        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html`;   // phones need https for the camera
+        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html?v=5`;   // phones need https for the camera
       } catch (e) {}
     }
     $('companion-url').textContent = url;

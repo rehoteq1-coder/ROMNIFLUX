@@ -133,11 +133,28 @@ export class CompanionHub {
         if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
         if (pc.connectionState === 'disconnected') {
           // v45: a weak moment is never a teardown; the held picture covers it.
+          // v100: a link still down after 30s is dead, not weak. Clear the path
+          // (the offer listener stays) so the phone's own retry lands fresh.
           this.onStatus(`camera ${code}: link weak, holding`);
+          clearTimeout(entry.discTimer);
+          entry.discTimer = setTimeout(() => {
+            const st = entry.pc.connectionState;
+            if (st === 'disconnected' || st === 'failed') {
+              this._stopStall(code);
+              try { entry.pc.close(); } catch (e) {}
+              this.peers.delete(code);
+              this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
+            }
+          }, 30000);
         }
         if (pc.connectionState === 'failed') {
           this._stopStall(code);
-          this.onStatus(`camera ${code}: failed \u2014 re-pair the phone manually`);
+          // v100: keep the offer listener alive; the phone retries on its own
+          // and its next pairing must be answered.
+          clearTimeout(entry.discTimer);
+          try { pc.close(); } catch (e) {}
+          this.peers.delete(code);
+          this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
         }
       };
       try {
