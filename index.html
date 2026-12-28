@@ -69,7 +69,9 @@
   .aud-meter { position:relative; width:14px; height:64px; border-radius:4px; overflow:hidden; border:1px solid var(--rim); background:linear-gradient(#ef4444, #eab308 55%, #22c55e 85%); }
   .aud-meter i { position:absolute; top:0; left:0; right:0; height:100%; background:#0b1020; }
   .aud-meter b { position:absolute; left:0; right:0; height:2px; background:rgba(255,255,255,.92); top:100%; }
-  .aud-fader { writing-mode: vertical-lr; direction: rtl; width:24px; height:64px; accent-color:var(--cyan); }
+  .aud-fader { writing-mode: vertical-lr; direction: rtl; width:24px; height:64px; max-width:26px; accent-color:var(--cyan); }
+  .aud-master-row > .aud-fader { flex:0 0 26px; }
+  #aud-monitor { margin-left:auto; font-size:11px; padding:6px 10px; white-space:nowrap; }
   .aud-btns { display:flex; gap:4px; }
   .aud-btns button { font-size:10px; padding:3px 9px; border-radius:6px; }
   .aud-btns button.on { border-color:var(--cyan); color:var(--cyan); font-weight:700; }
