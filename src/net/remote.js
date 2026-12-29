@@ -56,6 +56,15 @@ export class RemoteHub {
   _answer(offer) {
     if (!offer || !offer.sdp) return;
     if (offer.oid && this.oid === offer.oid) return;   /* same pairing attempt */
+    /* v111: a healthy desk must not be killed by another knock. Two tabs on
+       one code (or a stray retry from the live tab) used to tear the live
+       link down and ping-pong connect-kill every few seconds. One desk serves
+       one tab: while this desk is genuinely connected, a new knock waits. A
+       dead or dying link pairs as normal. */
+    if (this.dc && this.dc.readyState === 'open' && this.pc && this.pc.connectionState === 'connected') {
+      this.onStatus('second knock while connected - holding the live link (one desk serves one tab)');
+      return;
+    }
     this._teardownLink();   /* v110: link only - answering must NOT kill the offer listener */
     this.oid = offer.oid || null;
     const code = this.code;

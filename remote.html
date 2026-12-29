@@ -46,7 +46,7 @@ input { background:#0d1020; color:#e2e8f0; border:1px solid #334155; border-radi
 <script>
 const FB_CONFIG = { apiKey: 'AIzaSyDD3wVYkVOvJreNQ-s4H_fV0NkyABXQJNU', authDomain: 'romniflux.firebaseapp.com', databaseURL: 'https://romniflux-default-rtdb.europe-west1.firebasedatabase.app', projectId: 'romniflux', storageBucket: 'romniflux.firebasestorage.app' };
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
-let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, staleTimer = null, pairing = false, tries = 0;
+let pc = null, dc = null, db = null, code = null, wantOn = false, unsub = [], retryTimer = null, staleTimer = null, pairing = false, tries = 0, discWatch = null;
 const $ = id => document.getElementById(id);
 
 function loadSdk() {
@@ -104,14 +104,20 @@ async function pairInner() {
   $('link').style.color = '';
   pc = new RTCPeerConnection(ICE);
   dc = pc.createDataChannel('ctrl');
-  dc.onopen = () => { tries = 0; clearTimeout(staleTimer); $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
+  dc.onopen = () => { tries = 0; clearTimeout(staleTimer); clearTimeout(retryTimer); retryTimer = null; clearTimeout(discWatch); discWatch = null; $('link').textContent = 'connected'; $('link').style.color = '#4ade80'; };
   dc.onclose = () => { $('link').textContent = 'link closed'; scheduleRetry(); };
   dc.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) {} };
   pc.onicecandidate = e => { if (e.candidate) base.child('remote_ice').push(e.candidate.toJSON()).catch(() => {}); };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === 'connected') return;
-    if (s === 'failed' || s === 'disconnected' || s === 'closed') { $('link').textContent = 'reconnecting…'; scheduleRetry(); }
+    /* v111: 'disconnected' is usually a one-second blip that heals on its own.
+       Retrying on it used to kill the healthy link: the pending retry fired
+       after the link had already recovered, cleanup() closed the live
+       connection, and the desk churned connect-kill every few seconds. Hold
+       through the blip; re-pair only if it stays down for 8 seconds. */
+    if (s === 'connected') { clearTimeout(discWatch); discWatch = null; return; }
+    if (s === 'failed' || s === 'closed') { $('link').textContent = 'reconnecting…'; scheduleRetry(); return; }
+    if (s === 'disconnected' && !discWatch) discWatch = setTimeout(() => { discWatch = null; if (wantOn) { $('link').textContent = 'reconnecting…'; scheduleRetry(); } }, 8000);
   };
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
@@ -147,7 +153,7 @@ function scheduleRetry() {
   retryTimer = setTimeout(() => { retryTimer = null; if (wantOn) pair().catch(() => scheduleRetry()); }, delay);
 }
 function cleanup() {
-  clearTimeout(staleTimer);
+  clearTimeout(staleTimer); clearTimeout(discWatch); discWatch = null;
   unsub.forEach(f => { try { f(); } catch (e) {} }); unsub = [];
   if (dc) { try { dc.close(); } catch (e) {} }
   if (pc) { try { pc.close(); } catch (e) {} }
