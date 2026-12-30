@@ -8,7 +8,7 @@ import { Recorder } from './engine/recorder.js?v=2';
 import { aiRun } from './engine/operator.js?v=3';
 import { PewBeam, parseRef } from './engine/pewbeam.js?v=1';
 import { addCamera, addDesktop, addColor, addFile, listCameras, addLineIn, listLineIns } from './engine/media.js?v=2';
-import { addSlideshow } from './engine/slideshow.js?v=4';
+import { addSlideshow } from './engine/slideshow.js?v=5';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard, bibleChunkVerses } from './engine/bibleboard.js?v=12';
@@ -29,7 +29,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 2:12 PM WAT · v118 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
+const BUILD = 'Dec 30 2026 2:15 PM WAT · v119 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
 
 
 

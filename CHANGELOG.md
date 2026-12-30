@@ -2,6 +2,11 @@
 
 The studio screen shows only the short build line. Full details of what each version changed live here.
 
+## v119
+_Dec 30 2026 2:15 PM WAT_
+
+Fresh reference for the slide-style engine file so every copy of it picks up the new styles; no behaviour change over v117/v118.
+
 ## v118
 _Dec 30 2026 2:12 PM WAT_
 
