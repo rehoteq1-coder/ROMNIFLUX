@@ -36,7 +36,9 @@ export class CaptionDesk {
     this._fails = {};   // consecutive busy (429/503) failures per model
     this.listen = opts.listen || 'mic';            // 'mic' (laptop microphone) or 'mix' (the program mix on air)
     this.getMix = opts.getMixStream || null;       // studio hands over the silent program tap
+    this.onSpoken = opts.onSpoken || null;         // every finalized spoken line (PewBeam listens here)
   }
+  _spoken(t) { if (this.onSpoken) { try { this.onSpoken(t); } catch (e) {} } }
   view() { return { on: this.on, lines: this.lines.slice(-2), interim: this.interim }; }
   _emit() { this.onChange(this.view()); }
   _status(t) { this.onStatus(t); }
@@ -241,6 +243,7 @@ export class CaptionDesk {
     if (last && last.spoken === spoken) return 'dup';
     const other = clean(this.lang === 'yo' ? grab('EN') : grab('YO'));
     this.lines.push({ spoken, other });
+    this._spoken(spoken);
     if (this.lines.length > 4) this.lines.shift();
     this.interim = '';
     this._status('On air: ' + spoken.slice(0, 46));
@@ -286,6 +289,7 @@ export class CaptionDesk {
     const entry = { spoken: t, other: '' };
     entry.other = await this._translate(t, this.lang === 'yo' ? 'en' : 'yo');
     this.lines.push(entry);
+    this._spoken(t);
     if (this.lines.length > 4) this.lines.shift();
     this._status('On air: ' + t.slice(0, 46));
     this._emit();

@@ -90,6 +90,12 @@ export function aiRun(rawIn, env) {
     return say(`${off ? 'unmuted' : 'muted'}: ${s.label}`);
   }
 
+  /* PewBeam: a verse command ("verse john 3:16 on air", "open bible romans 8")
+     prepares the passage on the Bible board and follows its own on-air choice. */
+  if (/\bverses?\b/.test(t) || ((/\bbible\b|\bscripture\b/.test(t)) && /\d/.test(t))) {
+    if (env.verseOnAir) return say(env.verseOnAir(raw));
+  }
+
   const wantPrev = /\b(prev|prv|preview|look at|check)\b/.test(t) && !/^(take|cut)\b/.test(t);
   const s = findSource(t, env);
   if (s) {
@@ -98,9 +104,13 @@ export function aiRun(rawIn, env) {
     return say(`on air: ${s.label}`);
   }
 
+  /* A named hymn nobody opened yet: open it from the hymn book, then take it. */
+  const hm = t.match(/\bhymn\s*(\d+)/);
+  if (hm && env.openHymn) return say(env.openHymn(Number(hm[1])));
+
   if (/\b(camera|cam|phone|screen|media|hymn|bible|message|countdown|stinger|slides?)\b/.test(t)) {
     return say('I could not match that to a source here. Name it like: put camera 1 on air, or hymn 426 on air.');
   }
 
-  return say('I did not catch that. Try: take · put camera 1 on air · hymn 426 on air · lower third Pastor Ade, Lead Pastor · hide lower third · ticker Offering is open at the back · hide ticker · slides next · what is on air');
+  return say('I did not catch that. Try: take · put camera 1 on air · hymn 426 on air · verse john 3:16 on air · lower third Pastor Ade, Lead Pastor · hide lower third · ticker Offering is open at the back · hide ticker · slides next · what is on air');
 }

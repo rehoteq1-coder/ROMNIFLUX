@@ -30,7 +30,11 @@
   .muted { color:var(--t3); }
   main { display:grid; grid-template-columns:300px 1fr 280px; gap:1px; background:var(--rim); min-height:0; }
   .col { background:var(--surface); overflow-y:auto; padding:14px; }
-  .panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
+  .pb-row { display:flex; gap:8px; align-items:center; border:1px solid rgba(120,140,180,.25); border-radius:8px; padding:6px 8px; margin-bottom:6px; }
+.pb-ref { font-weight:700; color:var(--cyan); white-space:nowrap; }
+.pb-tx { flex:1; font-size:11px; min-width:0; overflow:hidden; }
+.pb-air { white-space:nowrap; }
+.panel-h { font-size:11px; letter-spacing:1.5px; color:var(--cyan); text-transform:uppercase; margin:14px 0 8px; font-weight:700; }
   .panel-h.trayhead { cursor:pointer; user-select:none; }
   .panel-h.trayhead::after { content:'▾'; float:right; color:#94a3b8; font-size:11px; }
   .panel-h.trayhead.closed::after { content:'▸'; }
@@ -704,6 +708,7 @@
         <option>take</option>
         <option>put camera 1 on air</option>
         <option>hymn on air</option>
+        <option>verse john 3:16 on air</option>
         <option>lower third Pastor Ade, Lead Pastor</option>
         <option>hide lower third</option>
         <option>ticker Offering is open at the back</option>
@@ -716,6 +721,13 @@
         <button id="ai-send">Send</button>
       </div>
       <div id="ai-reply" class="muted" style="font-size:11px; margin-top:6px; min-height:16px;"></div>
+      <div class="panel-h" style="margin-top:12px;">PewBeam</div>
+      <div class="muted" style="font-size:11px;">The preacher calls a verse, PewBeam catches it while captions listen, and it waits here for one tap on air.</div>
+      <div id="pewbeam-list" style="margin-top:6px;"></div>
+      <select id="pewbeam-auto" style="width:100%; margin-top:6px;">
+        <option value="wait">When a verse is spotted: wait for me</option>
+        <option value="air">When a verse is spotted: put it on air</option>
+      </select>
     </div>
     <div class="panel-h" id="slides-panel-h" style="margin-top:14px;" data-page="slides">Slides (photo show)</div>
     <div id="slides-panel">

@@ -1,16 +1,17 @@
 /* ROMNIFLUX v3 — Studio wiring. */
 import { Compositor } from './engine/compositor.js?v=18';
-import { CaptionDesk } from './engine/captions.js?v=6';
+import { CaptionDesk } from './engine/captions.js?v=7';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js?v=2';
 import { Recorder } from './engine/recorder.js?v=2';
-import { aiRun } from './engine/operator.js?v=2';
+import { aiRun } from './engine/operator.js?v=3';
+import { PewBeam, parseRef } from './engine/pewbeam.js?v=1';
 import { addCamera, addDesktop, addColor, addFile, listCameras, addLineIn, listLineIns } from './engine/media.js?v=2';
 import { addSlideshow } from './engine/slideshow.js?v=3';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
-import { BibleBoard } from './engine/bibleboard.js?v=12';
+import { BibleBoard, bibleChunkVerses } from './engine/bibleboard.js?v=12';
 import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=5';
@@ -28,7 +29,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 7:14 AM WAT · v114 · the on-air behaviour now works over any picture on program, a running video included, not only live cameras, so the split you set on a board panel also splits beside a playing video · v113 · caption screen tamed: only the current caption block paints on the picture (no more stacked entries flooding it), the translation is capped to about one breath of text, and the interpreter is told to give short natural meaning instead of word-for-word repetition · v112 · on-air behaviour per board: the split and float choice moved onto the hymn, Bible and special message panels, so each reading carries its own on-air choice (below, side by side, float or replace), and the AI operator and the remote desk now follow the choice set on each board · v111 · remote desk churn fix: the tab used to re-pair on a one-second network blip even after the link had recovered, killing the live desk every few seconds; the desk now holds through blips, the studio refuses to kill a live link for a second knock, and a re-pair happens only when the link is truly gone · v110 · phone photo: a Photo button on the camera phone saves a still of the live feed to the phone gallery while streaming, and the pairing links now carry a third network helper so one dead helper cannot leave a link without a public path · v108 · pairing fix: the camera QR and the remote desk QR now carry the pairing code the right way after the page version tag went into the address, so a scan fills the code box instead of leaving it empty · v107 · camera hygiene: the picture ladder now counts live cameras only (a day of old camera codes no longer caps the strength of a fresh set), a camera that is truly gone clears out of the sources panel by itself and its slot waits for the next phone, and the remote desk heals itself quickly after a hotspot blip · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 30 2026 7:26 AM WAT · v115 · PewBeam: while captions are listening, a verse the preacher calls out (John chapter 3 verse 16, Romans 8:28) is spotted, the passage is prepared on the Bible board, and it waits for one tap on air, or airs itself if the PewBeam dropdown says so; the AI operator now opens a named hymn by itself (hymn 426 on air works even when no hymn is open yet) and takes verse commands (verse john 3:16 on air) · v114 · the on-air behaviour now works over any picture on program, a running video included, not only live cameras, so the split you set on a board panel also splits beside a playing video · v113 · caption screen tamed: only the current caption block paints on the picture (no more stacked entries flooding it), the translation is capped to about one breath of text, and the interpreter is told to give short natural meaning instead of word-for-word repetition · v112 · on-air behaviour per board: the split and float choice moved onto the hymn, Bible and special message panels, so each reading carries its own on-air choice (below, side by side, float or replace), and the AI operator and the remote desk now follow the choice set on each board · v111 · remote desk churn fix: the tab used to re-pair on a one-second network blip even after the link had recovered, killing the live desk every few seconds; the desk now holds through blips, the studio refuses to kill a live link for a second knock, and a re-pair happens only when the link is truly gone · v110 · phone photo: a Photo button on the camera phone saves a still of the live feed to the phone gallery while streaming, and the pairing links now carry a third network helper so one dead helper cannot leave a link without a public path · v108 · pairing fix: the camera QR and the remote desk QR now carry the pairing code the right way after the page version tag went into the address, so a scan fills the code box instead of leaving it empty · v107 · camera hygiene: the picture ladder now counts live cameras only (a day of old camera codes no longer caps the strength of a fresh set), a camera that is truly gone clears out of the sources panel by itself and its slot waits for the next phone, and the remote desk heals itself quickly after a hotspot blip · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -861,12 +862,89 @@ function aiEnv() {
     tickerOn: (text) => { const i = $('ticker-text'); if (text) i.value = text; applyTicker(true); },
     tickerOff: () => applyTicker(false),
     isMuted: (id) => { try { return !!studio.audio.isMuted(id); } catch (e) { return null; } },
+    verseOnAir: (t) => pewbeamCommand(t),
+    openHymn: (n) => operatorOpenHymn(n),
     log: (line) => log(line)
   };
 }
 $('ai-send').onclick = () => { const v = $('ai-input').value.trim(); if (!v) return; $('ai-input').value = ''; $('ai-reply').textContent = aiRun(v, aiEnv()); };
 $('ai-ideas').onchange = (e) => { const v = e.target.value; if (v) { $('ai-input').value = v; e.target.selectedIndex = 0; $('ai-input').focus(); } };
 $('ai-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ai-send').click(); } });
+
+/* PewBeam: the preacher calls a verse, the studio catches it while captions
+   listen, prepares the passage on the Bible board and waits for one tap (or
+   airs itself when the dropdown says so). */
+const PEW_KEY = 'romniflux.pewbeam.auto';
+const pewbeamItems = [];
+function pewbeamAuto() { try { return lsGet(PEW_KEY) === 'air' ? 'air' : 'wait'; } catch (e) { return 'wait'; } }
+function renderPewbeam() {
+  const box = $('pewbeam-list'); if (!box) return;
+  box.innerHTML = pewbeamItems.length ? pewbeamItems.map((r, i) =>
+    `<div class="pb-row"><div class="pb-ref">${r.label}</div><div class="pb-tx muted" id="pb-tx-${i}"></div><button class="pb-air" data-i="${i}">Put on air</button></div>`
+  ).join('') : '<div class="muted" style="font-size:11px;">Nothing spotted yet.</div>';
+  fillPewText();
+}
+function fillPewText() {
+  if (!bibleData.kjv) return;
+  pewbeamItems.forEach((r, i) => {
+    const el = $('pb-tx-' + i); if (!el) return;
+    const ch = Math.min(r.chap, bibleData.kjv[r.bi].chapters.length - 1);
+    const vs = bibleChunkVerses(bibleData.kjv[r.bi], bibleData.yor && bibleData.yor[r.bi], ch, r.from, r.to);
+    const tx = vs.map(x => x.e).join(' ');
+    el.textContent = tx ? (tx.length > 120 ? tx.slice(0, 117) + '…' : tx) : '';
+  });
+}
+function pewbeamSpot(ref) {
+  pewbeamItems.unshift(ref); if (pewbeamItems.length > 4) pewbeamItems.length = 4;
+  renderPewbeam();
+  log('pewbeam: ' + ref.label + ' spotted');
+  loadBibles().then(fillPewText).catch(() => {});
+  if (pewbeamAuto() === 'air') pewbeamOnAir(ref);
+}
+async function pewbeamOnAir(ref) {
+  try { await loadBibles(); } catch (e) { log('pewbeam: could not load the Bible files, check your internet once'); return; }
+  const totalC = bibleData.kjv[ref.bi].chapters.length;
+  const chap = Math.min(ref.chap, totalC - 1);
+  let from = ref.from, to = ref.to;
+  if (from != null) {
+    const totalV = bibleData.kjv[ref.bi].chapters[chap].length;
+    if (from > totalV) { from = to = null; }
+  }
+  const existing = studio.bibleBoards.get(bibleActiveId);
+  if (existing) {
+    existing.bi = ref.bi; existing.chap = chap; existing.from = from; existing.to = to;
+    existing.board.setPassage(bibleData.kjv, bibleData.yor, ref.bi, chap, from, to, existing.lang || 'both');
+    existing.ref = existing.board.ref;
+    refreshBiblePanel();
+    takeToProgram(bibleActiveId);
+  } else {
+    addBibleSource(ref.bi, chap, from, to, 'both', false);
+    takeToProgram(bibleActiveId);
+  }
+  log('pewbeam on air: ' + ref.label);
+}
+function pewbeamCommand(raw) {
+  const ref = parseRef(raw) || pewbeam.last();
+  if (!ref) return 'I did not catch a verse in that. Try: verse john 3:16 on air.';
+  pewbeamOnAir(ref);
+  return ref.label + ' is going on air, following the choice on the Bible board panel';
+}
+function operatorOpenHymn(n) {
+  const h = HYMNS.find(x => String(x.n) === String(n));
+  if (!h) return 'I could not find Hymn ' + n + ' in the hymn book.';
+  let hit = null;
+  for (const [id, e] of studio.hymnBoards) if (e.hymn && String(e.hymn.n) === String(n)) { hit = id; break; }
+  const id = hit || addHymnSource(h, 'both', false);
+  takeToProgram(id);
+  return hit ? 'Hymn ' + n + ' is on air' : 'opened Hymn ' + n + ' and put it on air';
+}
+$('pewbeam-list').onclick = (e) => {
+  const b = e.target.closest('.pb-air'); if (!b) return;
+  const r = pewbeamItems[Number(b.dataset.i)]; if (r) pewbeamOnAir(r);
+};
+$('pewbeam-auto').onchange = (e) => { try { lsSet(PEW_KEY, e.target.value); } catch (err) {} log('pewbeam: ' + (e.target.value === 'air' ? 'spotted verses go on air by themselves' : 'waiting for you before a verse goes on air')); };
+try { $('pewbeam-auto').value = pewbeamAuto(); } catch (e) {}
+renderPewbeam();
 
 /* state + picture push for the remote desk: one small update every second */
 setInterval(() => {
@@ -1353,10 +1431,15 @@ $('logo-toggle').onclick = () => applyLogo(!logoState().on);
    the compositor paints the caption bars on the program output. Settings
    (engine, language, key) live in this browser only. */
 const CAPT_KEY = 'romniflux.captions';
+const pewbeam = new PewBeam({
+  log,
+  onDetect: (ref) => { try { pewbeamSpot(ref); } catch (e) {} }
+});
 const captionDesk = new CaptionDesk({
   log,
   listen: 'mic',
   getMixStream: () => { try { return studio.audio.mixTap(); } catch (e) { return null; } },
+  onSpoken: (t) => { try { pewbeam.feed(t); } catch (e) {} },
   onStatus: (t) => { try { $('cap-status').textContent = t; } catch (e) {} },
   onChange: () => { try { studio.comp.setCaptions(captionDesk.on ? withLook(captionDesk.view()) : null); } catch (e) {} }
 });
