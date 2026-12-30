@@ -151,12 +151,12 @@
     <div class="panel-h">Colour mats</div>
     <div id="color-palette"></div>
     <div class="panel-h">Sources</div>
-    <select id="board-over-mode" title="One camera mode: what happens when a board goes on air while a camera is on program" style="margin-bottom:8px;">
+    <select id="board-over-mode" title="One camera mode: the default for boards without their own on-air choice; the hymn, Bible and message panels can override it" style="margin-bottom:8px;">
       <option value="float">One camera: boards float over picture</option>
       <option value="split">Split view: picture and board share the screen</option>
       <option value="cut">Boards replace the picture</option>
     </select>
-    <select id="split-layout" title="Split view layout: which side the reading takes when a board shares the screen" style="margin-bottom:8px;">
+    <select id="split-layout" title="Split view layout: the default reading side for boards without their own on-air choice" style="margin-bottom:8px;">
       <option value="v-right">Split: reading on the right of the picture</option>
       <option value="v-left">Split: reading on the left of the picture</option>
       <option value="h-below">Split: reading below the picture</option>
@@ -175,6 +175,8 @@
     <div id="pane-hymn" class="srcpane" style="display:none" data-avail="0">
     <div class="panel-h" id="hymn-panel-h">Hymn display</div>
     <div id="hymn-panel">
+      <div class="panel-h" style="margin-top:10px">On air behaviour</div>
+      <select id="onair-hymn" style="width:100%"></select>
       <div id="hymn-now" class="muted" style="font-size:12px"></div>
       <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap">
         <button data-hlang="yo">Yoruba</button>
@@ -282,6 +284,8 @@
       </div>
       <button id="bible-edit" style="margin-top:6px">Edit this page</button>
       <button id="bible-pick" style="margin-top:6px">Change passage</button>
+      <div class="panel-h" style="margin-top:10px">On air behaviour</div>
+      <select id="onair-bible" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Background design</div>
       <select id="bg-bible" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
@@ -333,6 +337,8 @@
       <button id="msg-add" style="margin-top:6px">Put on board</button>
       <div class="panel-h" style="margin-top:10px">Service lock</div>
       <select id="msg-lock" style="width:100%"></select>
+      <div class="panel-h" style="margin-top:10px">On air behaviour</div>
+      <select id="onair-message" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Background design</div>
       <select id="bg-msg" style="width:100%"></select>
       <div class="panel-h" style="margin-top:10px">Text style</div>
@@ -848,7 +854,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=104"></script>
+<script type="module" src="src/main.js?v=105"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>
