@@ -150,8 +150,8 @@ export class CaptionDesk {
         + 'Listen to this audio clip and transcribe ONLY clear human speech: ignore music, drums, noise, laughter and unclear talk.\n'
         + 'Reply in EXACTLY this format and nothing else:\n'
         + 'SPOKEN: <the transcription, in the language actually spoken>\n'
-        + 'EN: <its English translation; repeat the SPOKEN line if it is already English>\n'
-        + 'YO: <its Yoruba translation; repeat the SPOKEN line if it is already Yoruba>\n'
+        + 'EN: <translate the MEANING into short natural English for viewers reading at a glance: at most 15 words, never word-for-word, never repeat a phrase; repeat the SPOKEN line if it is already English>\n'
+        + 'YO: <translate the MEANING into short natural Yoruba: at most 15 words, never word-for-word, never repeat a phrase; repeat the SPOKEN line if it is already Yoruba>\n'
         + 'If there is no clear speech, reply exactly: SPOKEN: (none)';
       const tryModels = [this.model].concat(CAPT_MODELS.filter((m) => m !== this.model && !this._triedModels.includes(m)));
       let lastErr = '';

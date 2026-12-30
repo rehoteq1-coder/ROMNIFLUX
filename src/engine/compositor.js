@@ -531,12 +531,20 @@ export class Compositor {
   _drawCaptions(ctx) {
     const cw = this.canvas.width, ch = this.canvas.height, k = cw / 1280;
     const C = this.captions || {};
-    const lines = (C.lines || []).slice(-2);
+    /* v113: one block on air. The old two-entry stack flooded the picture
+       with lines nobody asked for. Now: the latest finished caption, or the
+       live interim while it is being heard, never both. The translation is
+       capped so a chatty interpreter cannot fill the screen. */
     const inter = String(C.interim || '').trim();
-    if (inter && lines.length >= 2) lines.shift();
-    const entries = lines.map((l) => ({ text: l.spoken || '', sub: l.other || '' }));
-    if (inter) entries.push({ text: inter, dim: true });
-    if (!entries.length) return;
+    let entries;
+    if (inter) {
+      entries = [{ text: inter, dim: true }];
+    } else {
+      const last = (C.lines || []).slice(-1)[0];
+      if (!last) return;
+      const sub = String(last.other || '');
+      entries = [{ text: last.spoken || '', sub: sub.length > 120 ? sub.slice(0, 117) + '\u2026' : sub }];
+    }
     const look = C.look === 'capcut' ? 'capcut' : 'bar';
     const pad = 18 * k, gap = 10 * k, maxW = look === 'capcut' ? cw * 0.9 : cw * 0.84;
     const fs = (look === 'capcut' ? 34 : 30) * k, fs2 = (look === 'capcut' ? 23 : 21) * k;
