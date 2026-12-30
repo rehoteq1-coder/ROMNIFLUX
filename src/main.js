@@ -29,7 +29,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 2:10 PM WAT · v117 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
+const BUILD = 'Dec 30 2026 2:12 PM WAT · v118 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
 
 
 

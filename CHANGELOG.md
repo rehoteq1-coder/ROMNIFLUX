@@ -2,6 +2,11 @@
 
 The studio screen shows only the short build line. Full details of what each version changed live here.
 
+## v118
+_Dec 30 2026 2:12 PM WAT_
+
+Version-bump pass over v117 (replay + slow motion + slide styles) so every file reference is fresh; no behaviour change.
+
 ## v117
 _Dec 30 2026 2:10 PM WAT_
 
