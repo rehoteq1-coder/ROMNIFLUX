@@ -116,7 +116,7 @@ async function ensureMedia() {
 }
 
 let RATE = 1800000, rateCb = null;
-function rateFor(h) { return h >= 1080 ? 2500000 : (h >= 720 ? 1800000 : 900000); }
+function rateFor(h) { return h >= 1080 ? 4000000 : (h >= 720 ? 2500000 : 1200000); }
 /* Under WiFi pressure the sender's default would rather stall (delay grows)
    than drop detail; a live camera wants the opposite: keep the frame rate,
    soften the picture. */
