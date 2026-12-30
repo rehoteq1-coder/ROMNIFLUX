@@ -8,7 +8,7 @@ import { Recorder } from './engine/recorder.js?v=2';
 import { aiRun } from './engine/operator.js?v=3';
 import { PewBeam, parseRef } from './engine/pewbeam.js?v=1';
 import { addCamera, addDesktop, addColor, addFile, listCameras, addLineIn, listLineIns } from './engine/media.js?v=2';
-import { addSlideshow } from './engine/slideshow.js?v=3';
+import { addSlideshow } from './engine/slideshow.js?v=4';
 import { HymnBoard, searchHymns, isReserved, hymnTitle } from './engine/hymnboard.js?v=16';
 import { HYMNS } from './hymnbook.js?v=9';
 import { BibleBoard, bibleChunkVerses } from './engine/bibleboard.js?v=12';
@@ -29,7 +29,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 2:05 PM WAT · v116 · PewBeam verse catching + camera pairing fix live · full version history lives in CHANGELOG.md in the code, not on this screen';
+const BUILD = 'Dec 30 2026 2:10 PM WAT · v117 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
 
 
 
@@ -539,6 +539,8 @@ $('slides-next').onclick = () => { if (!slides) return; slides.api.next(); rende
 $('slides-onair').onclick = () => { if (!slides) return; takeToProgram(slides.srcId); };
 $('slides-auto').onchange = (e) => { if (!slides) return; slides.api.startAuto(Number(e.target.value)); log('slide show: ' + (Number(e.target.value) ? 'every ' + e.target.value + ' seconds' : 'manual'));
   if (Number(e.target.value) && slides.api.count() < 2) log('slide show: with ' + slides.api.count() + ' photo on the show there is nothing to change yet; add a second photo and it starts moving'); };
+$('slides-style').onchange = e => { const s = ensureSlides(); s.api.setStyle(e.target.value); log('slide style: ' + e.target.value); };
+try { $('slides-style').value = localStorage.getItem('romniflux.slidestyle') || 'fade'; } catch (e) {}
 renderSlides();
 
 /* Transitions */
@@ -547,6 +549,52 @@ $('trans-style').value = studio.comp.state().transition.mode || 'cut';
 $('trans-dur').oninput = e => studio.comp.setTransitionMode($('trans-style').value, Number(e.target.value));
 $('take-btn').onclick = () => studio.comp.take();
 $('tbar').oninput = e => studio.comp.setTbar(1 - Number(e.target.value) / 1000);
+
+/* Instant replay (v117): the last seconds of the program picture stay in a
+   rolling buffer; REPLAY throws them back on air, REPLAY SLOW at half speed,
+   the way mixers do it. The replay is silent so the live mix keeps playing. */
+const replay = { rec: null, header: null, chunks: [], mime: '' };
+function startReplayBuffer() {
+  try {
+    if (typeof MediaRecorder === 'undefined') return;
+    const stream = studio.comp.captureStream(30);
+    replay.mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(mm => MediaRecorder.isTypeSupported(mm)) || '';
+    replay.rec = new MediaRecorder(stream, replay.mime ? { mimeType: replay.mime, videoBitsPerSecond: 6000000 } : undefined);
+    replay.rec.ondataavailable = e => {
+      if (!e.data || !e.data.size) return;
+      if (!replay.header) replay.header = e.data;
+      replay.chunks.push({ t: Date.now(), d: e.data });
+      const cut = Date.now() - 45000;
+      while (replay.chunks.length > 2 && replay.chunks[0].t < cut) replay.chunks.shift();
+    };
+    replay.rec.start(1000);
+  } catch (e) { log('replay: not available in this browser'); }
+}
+function replayClip(secs) {
+  const cut = Date.now() - secs * 1000;
+  const kept = replay.chunks.filter(k => k.t >= cut);
+  if (!replay.header || kept.length < 2) return null;
+  return new Blob([replay.header].concat(kept.map(k => k.d)), { type: replay.mime || 'video/webm' });
+}
+function fireReplay(slow) {
+  const secs = Number($('replay-len').value) || 10;
+  const blob = replayClip(secs);
+  if (!blob) { log('replay: the buffer is still filling, give it a few seconds and press again'); return; }
+  for (const s of Array.from(studio.comp.sources.values())) {
+    if (s.type === 'replay') { studio.audio.detach(s.id); studio.comp.removeSource(s.id); }
+  }
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.playbackRate = slow ? 0.5 : 1;
+  v.src = URL.createObjectURL(blob);
+  v.onended = () => log('replay ended, holding on air; take the live camera back when ready');
+  const id = addSourceStream({ label: 'Replay', type: 'replay', el: v, stream: null });
+  v.play().catch(() => {});
+  takeToProgram(id);
+  log('replay: last ' + secs + 's on air' + (slow ? ' at half speed' : ''));
+}
+$('replay-btn').onclick = () => fireReplay(false);
+$('replay-slow').onclick = () => fireReplay(true);
+startReplayBuffer();
 
 /* Audio desk UI */
 function meterLoop() {

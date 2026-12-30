@@ -534,6 +534,19 @@
     </div>
     <label class="muted" style="font-size:12px; display:block; margin:8px 0 4px;">Duration <span id="trans-dur-v">500</span> ms</label>
     <input type="range" id="trans-dur" min="200" max="3000" value="500"/>
+    <div style="margin-top:14px;">
+      <select id="replay-len" style="width:100%;">
+        <option value="5">Replay: last 5 seconds</option>
+        <option value="10" selected>Replay: last 10 seconds</option>
+        <option value="15">Replay: last 15 seconds</option>
+        <option value="30">Replay: last 30 seconds</option>
+      </select>
+      <div style="margin-top:8px;">
+        <button id="replay-btn">REPLAY</button>
+        <button id="replay-slow" style="margin-left:6px;">REPLAY SLOW</button>
+      </div>
+      <div class="muted" style="font-size:11px; margin-top:6px;">Replays come back without sound; the live mix keeps playing underneath.</div>
+    </div>
     <div class="panel-h" data-page="studio">Audio</div>
     <label class="muted" style="font-size:12px; display:block;">Master <span id="master-v">90</span>%</label>
     <input type="range" id="master-fader" min="0" max="100" value="90" style="width:100%"/>
@@ -742,6 +755,12 @@
         <option value="30">Slide show: change every 30 seconds</option>
         <option value="60">Slide show: change every 60 seconds</option>
       </select>
+      <select id="slides-style" style="margin-top:8px; width:100%;">
+        <option value="cut">Slide style: cut · instant change</option>
+        <option value="fade">Slide style: fade · cross dissolve</option>
+        <option value="slide">Slide style: slide · pushes across</option>
+        <option value="zoom">Slide style: zoom · grows in</option>
+      </select>
       <div style="margin-top:8px;">
         <button id="slides-prev">&#9664; Prev</button>
         <button id="slides-next" style="margin-left:6px;">Next &#9654;</button>
@@ -866,7 +885,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=110"></script>
+<script type="module" src="src/main.js?v=111"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

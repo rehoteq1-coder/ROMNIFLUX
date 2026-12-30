@@ -2,6 +2,11 @@
 
 The studio screen shows only the short build line. Full details of what each version changed live here.
 
+## v117
+_Dec 30 2026 2:10 PM WAT_
+
+Instant replay, mixer style: the last seconds of the program picture stay in a rolling buffer; REPLAY throws them back on air and REPLAY SLOW replays at half speed, with a length dropdown (5 to 30 seconds). The replay is silent so the live mix keeps playing underneath. Photo slideshow changes now have styles: cut (instant, the old way), fade (cross dissolve), slide (pushes across) or zoom (grows in); the choice is remembered between sessions.
+
 ## v115
 _Dec 30 2026 7:29 AM WAT_
 
