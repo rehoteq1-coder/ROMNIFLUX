@@ -28,7 +28,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 6:55 AM WAT · v113 · caption screen tamed: only the current caption block paints on the picture (no more stacked entries flooding it), the translation is capped to about one breath of text, and the interpreter is told to give short natural meaning instead of word-for-word repetition · v112 · on-air behaviour per board: the split and float choice moved onto the hymn, Bible and special message panels, so each reading carries its own on-air choice (below, side by side, float or replace), and the AI operator and the remote desk now follow the choice set on each board · v111 · remote desk churn fix: the tab used to re-pair on a one-second network blip even after the link had recovered, killing the live desk every few seconds; the desk now holds through blips, the studio refuses to kill a live link for a second knock, and a re-pair happens only when the link is truly gone · v110 · phone photo: a Photo button on the camera phone saves a still of the live feed to the phone gallery while streaming, and the pairing links now carry a third network helper so one dead helper cannot leave a link without a public path · v108 · pairing fix: the camera QR and the remote desk QR now carry the pairing code the right way after the page version tag went into the address, so a scan fills the code box instead of leaving it empty · v107 · camera hygiene: the picture ladder now counts live cameras only (a day of old camera codes no longer caps the strength of a fresh set), a camera that is truly gone clears out of the sources panel by itself and its slot waits for the next phone, and the remote desk heals itself quickly after a hotspot blip · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
+const BUILD = 'Dec 30 2026 7:14 AM WAT · v114 · the on-air behaviour now works over any picture on program, a running video included, not only live cameras, so the split you set on a board panel also splits beside a playing video · v113 · caption screen tamed: only the current caption block paints on the picture (no more stacked entries flooding it), the translation is capped to about one breath of text, and the interpreter is told to give short natural meaning instead of word-for-word repetition · v112 · on-air behaviour per board: the split and float choice moved onto the hymn, Bible and special message panels, so each reading carries its own on-air choice (below, side by side, float or replace), and the AI operator and the remote desk now follow the choice set on each board · v111 · remote desk churn fix: the tab used to re-pair on a one-second network blip even after the link had recovered, killing the live desk every few seconds; the desk now holds through blips, the studio refuses to kill a live link for a second knock, and a re-pair happens only when the link is truly gone · v110 · phone photo: a Photo button on the camera phone saves a still of the live feed to the phone gallery while streaming, and the pairing links now carry a third network helper so one dead helper cannot leave a link without a public path · v108 · pairing fix: the camera QR and the remote desk QR now carry the pairing code the right way after the page version tag went into the address, so a scan fills the code box instead of leaving it empty · v107 · camera hygiene: the picture ladder now counts live cameras only (a day of old camera codes no longer caps the strength of a fresh set), a camera that is truly gone clears out of the sources panel by itself and its slot waits for the next phone, and the remote desk heals itself quickly after a hotspot blip · v106 · picture quality: cameras now send their best picture (the phone page defaults to 1080p) and the phone link ceiling jumped from 700 kbps to up to 3.5 Mbps, the live stream cap from 2.5 to 4 Mbps, so the output is visibly cleaner · v105 · PC line-in: the sound-desk mixer feed enters the Audio desk as its own channel with fader and mute, riding into the master mix so the recording and the live stream carry it · v103 · AI operator page: type a command and it runs the studio through the same path the remote desk uses (take, cameras, hymn and bible boards, lower third, info ticker, slides, mute, status); nothing airs on its own and voice comes after the crossover · audio desk mixer and slide show hints kept · camera self-reconnect and network guard kept · v101 · audio desk: a real mixer page with channel faders, live meters, mute and a headphones-only solo, and a master strip; the slide show now says when a single photo cannot change; camera self-reconnect: a dropped phone comes back on its own and a stopped camera restarts itself; the link report stops counting a camera that went offline; projector sharpness kept · ROMNIFLUX: projector page now renders at the screen’s real resolution, so hymn boards, text and pictures come out sharp on a projector; animated logo and v98 fixes kept';
 
 
 
@@ -364,6 +364,10 @@ function splitFromMode(mode) {
   const p = String(mode).split('-');
   return { dir: p[0] === 'h' ? 'h' : 'v', side: ['left', 'right', 'above', 'below'].includes(p[1]) ? p[1] : 'right' };
 }
+function picOnProgram() {
+  const pg = studio.comp.sources.get(studio.comp.program);
+  return !!pg && ['camera', 'companion', 'desktop', 'color', 'file', 'media', 'slideshow'].includes(pg.type);
+}
 function applyBoardOnAir(id, src, mode, fresh) {
   if (mode === 'replace') {
     studio.comp.setOverlay(null);
@@ -388,8 +392,7 @@ function applyBoardOnAir(id, src, mode, fresh) {
 }
 function takeToProgram(id) {
   const src = studio.comp.sources.get(id);
-  const pg = studio.comp.sources.get(studio.comp.program);
-  const camUp = pg && (pg.type === 'camera' || pg.type === 'companion');
+  const camUp = picOnProgram();
   if (src && BOARD_TYPES.includes(src.type) && camUp && studio.comp.overlay !== id) {
     applyBoardOnAir(id, src, onAirModeFor(src.type), true);
     return;
@@ -412,10 +415,8 @@ for (const [selId, btype] of ONAIR_SLOTS) {
     const opt = sel.selectedOptions[0] ? String(sel.selectedOptions[0].text).replace(/^On air: /, '') : '';
     log((btype === 'hymn' ? 'hymn board' : btype + ' board') + ' on air: ' + (sel.value ? opt.toLowerCase() : 'follows the Sources page'));
     const live = studio.comp.sources.get(studio.comp.overlay || -1);
-    if (live && live.type === btype) {
-      const pg2 = studio.comp.sources.get(studio.comp.program);
-      const camUp2 = pg2 && (pg2.type === 'camera' || pg2.type === 'companion');
-      if (camUp2) applyBoardOnAir(live.id, live, onAirModeFor(btype), false);
+    if (live && live.type === btype && picOnProgram()) {
+      applyBoardOnAir(live.id, live, onAirModeFor(btype), false);
     }
   };
 }
