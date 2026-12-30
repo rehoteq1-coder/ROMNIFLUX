@@ -2,6 +2,11 @@
 
 The studio screen shows only the short build line. Full details of what each version changed live here.
 
+## v120
+_Dec 30 2026 2:21 PM WAT_
+
+Sharper camera picture: the phone's own send cap was the real squeeze (1080p was encoded at only 2.5 Mbps before it ever reached the studio); phones now send up to 4 Mbps at 1080p, 2.5 at 720p, 1.2 at 480p, and the on-air top step moved 4.0 to 4.5 Mbps so the re-broadcast does not re-squeeze a stronger feed. The network guard still eases everything down on its own when the hotspot gets thin.
+
 ## v119
 _Dec 30 2026 2:15 PM WAT_
 

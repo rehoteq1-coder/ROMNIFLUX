@@ -23,13 +23,13 @@ import { DisplayFeed } from './net/display.js?v=7';
 /* Served by the studio laptop over the church WiFi (http) = everything local;
    GitHub Pages (https) = pairing goes through the internet. */
 const LOCAL_MODE = location.protocol === 'http:';
-import { WhipPublisher } from './net/whip.js?v=3';
+import { WhipPublisher } from './net/whip.js?v=4';
 
 const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 2:15 PM WAT · v119 · Replay + slow motion, photo slide styles · full version history lives in CHANGELOG.md in the code, not on this screen';
+const BUILD = 'Dec 30 2026 2:21 PM WAT · v120 · Sharper cameras: phones send up to 4 Mbps, on-air top step 4.5 Mbps · full version history lives in CHANGELOG.md in the code, not on this screen';
 
 
 
@@ -157,11 +157,11 @@ async function boot() {
     if (m) { const slot = (studio.slots || []).find(x => x.code === m[1]); if (slot) { slotState(slot, 'waiting'); toggleSlotBody(slot, true); } }
   };
   (async () => {
-    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html?v=7`;
+    let url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}companion.html?v=8`;
     if (LOCAL_MODE) {
       try {
         const j = await (await fetch('/lanips')).json();
-        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html?v=7`;   // phones need https for the camera
+        if (j.ips && j.ips.length) url = `https://${j.ips[0]}:8443/companion.html?v=8`;   // phones need https for the camera
       } catch (e) {}
     }
     $('companion-url').textContent = url;
