@@ -36,6 +36,7 @@ export class CompanionHub {
     this.onError = hooks.onError || (() => {});
     this.onAudio = hooks.onAudio || (() => {});
     this.onGone = hooks.onGone || (() => {});
+    this.onStats = hooks.onStats || (() => {});   // per-camera link readout: kb/s + round-trip ms
     this.mode = opts.mode || 'firebase';   // 'firebase' pairs over the internet, 'local' pairs on the church LAN only
     this.db = null;
     this.peers = new Map();   // code -> { pc, oid, mix, started, unsub, discTimer, orient }
@@ -92,6 +93,7 @@ export class CompanionHub {
         // the phone re-paired: drop the old connection before answering anew
         if (prev.unsub) prev.unsub();
         clearTimeout(prev.discTimer);
+        clearInterval(prev.statTimer);
         try { prev.pc.close(); } catch (e) {}
         this.peers.delete(code);
         // v91: the phone wipes both ICE piles itself at pair start, so the
@@ -131,7 +133,7 @@ export class CompanionHub {
       pc.onicecandidate = e => { if (e.candidate) base.child('studio_ice').push(e.candidate.toJSON()); };
       pc.onconnectionstatechange = () => {
         this.onStatus(`camera ${code}: ${pc.connectionState}`);
-        if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); }
+        if (pc.connectionState === 'connected') { clearTimeout(entry.discTimer); this._watchStall(code); this._statsLoop(code, entry); }
         if (pc.connectionState === 'disconnected') {
           // v45: a weak moment is never a teardown; the held picture covers it.
           // v100: a link still down after 30s is dead, not weak. Clear the path
@@ -142,6 +144,7 @@ export class CompanionHub {
             const st = entry.pc.connectionState;
             if (st === 'disconnected' || st === 'failed') {
               this._stopStall(code);
+              clearInterval(entry.statTimer);
               try { entry.pc.close(); } catch (e) {}
               this.peers.delete(code);
               this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
@@ -154,6 +157,7 @@ export class CompanionHub {
           // v100: keep the offer listener alive; the phone retries on its own
           // and its next pairing must be answered.
           clearTimeout(entry.discTimer);
+          clearInterval(entry.statTimer);
           try { pc.close(); } catch (e) {}
           this.peers.delete(code);
           this.onStatus(`camera ${code}: failed \u2014 the phone reconnects itself, hold on`);
@@ -173,6 +177,7 @@ export class CompanionHub {
         this.onError(`pairing ${code} failed: ${e.message}`);
         if (entry.unsub) entry.unsub();
         try { pc.close(); } catch (e2) {}
+        clearInterval(entry.statTimer);
         this.peers.delete(code);
       }
       const iceOnce = s => {
@@ -341,10 +346,34 @@ export class CompanionHub {
     this.peers.forEach((p, c) => { this.db.ref(`omniflux/sessions/${c}/bitrate_hint`).set(hint).catch(() => {}); });
   }
 
+  /* Per-camera link readout (v121): poll WebRTC stats for each paired phone
+     and hand the studio its live send rate and round-trip, so a starving
+     feed is visible on the camera row before it turns into blur. */
+  _statsLoop(code, entry) {
+    if (entry.statTimer) clearInterval(entry.statTimer);
+    let last = null;
+    entry.statTimer = setInterval(async () => {
+      if (entry.pc.connectionState !== 'connected') return;
+      try {
+        const rep = await entry.pc.getStats();
+        let bytes = null, ts = null, fps = 0, rtt = null;
+        rep.forEach(r => {
+          if (r.type === 'outbound-rtp' && r.kind === 'video') { bytes = r.bytesSent; ts = r.timestamp; if (r.framesPerSecond) fps = r.framesPerSecond; }
+          if (r.type === 'candidate-pair' && (r.selected === true || r.state === 'succeeded') && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime;
+        });
+        if (bytes != null && ts != null && last && ts > last.ts && bytes >= last.bytes) {
+          const kbps = Math.round(((bytes - last.bytes) * 8) / (ts - last.ts));   // bits per ms == kbit/s
+          this.onStats(code, { kbps, rtt: rtt != null ? Math.round(rtt * 1000) : null, fps: Math.round(fps) });
+        }
+        if (bytes != null && ts != null) last = { bytes, ts };
+      } catch (e) {}
+    }, 2000);
+  }
+
   closeSession(code) {
     this._stopStall(code);
     const p = this.peers.get(code);
-    if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
+    if (p) { if (p.unsub) p.unsub(); clearTimeout(p.discTimer); if (p.statTimer) clearInterval(p.statTimer); try { p.pc.close(); } catch (e) {} this.peers.delete(code); }
     this.listening.delete(code);
     const lp = this._localPolls && this._localPolls.get(code);
     if (lp) { clearInterval(lp); this._localPolls.delete(code); }

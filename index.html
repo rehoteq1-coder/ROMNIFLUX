@@ -58,6 +58,7 @@
   .source-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px; border:1px solid var(--rim); border-radius:8px; margin-bottom:6px; }
   .source-row.on-program { border-color:var(--cyan); }
   .source-row.on-overlay { border-color:#22d3ee; box-shadow:inset 0 0 0 1px #22d3ee; }
+  .link-stat { font-size:10px; color:#67e8f9; white-space:nowrap; }
   .src-actions { display:flex; gap:4px; }
   .src-actions button { padding:4px 8px; font-size:11px; }
   .src-thumb { width:96px; height:54px; border-radius:6px; border:1px solid var(--rim); background:#101318; flex-shrink:0; }
@@ -508,7 +509,7 @@
     <div id="log"></div>
   </div>
   <div class="col" style="text-align:center;">
-    <canvas id="program-canvas" width="1280" height="720"></canvas>
+    <canvas id="program-canvas" width="1920" height="1080"></canvas>
     <div class="muted" style="margin-top:8px;">PROGRAM</div>
     <div style="display:flex; gap:10px; margin-top:8px; align-items:flex-start;">
       <canvas id="preview-canvas" width="640" height="360" style="width:260px; border-radius:8px; background:#0d1020; border:1px solid #26304a;"></canvas>
@@ -885,7 +886,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="src/engine/season.js?v=2"></script>
 <script src="src/engine/backdrops.js?v=1"></script>
-<script type="module" src="src/main.js?v=114"></script>
+<script type="module" src="src/main.js?v=115"></script>
 <div id="hymn-overlay" class="overlay">
   <div class="overlay-card">
     <div class="panel-h" style="margin:0">Hymn book <span class="muted" style="text-transform:none">CCC hymns · Yoruba + English · offline</span></div>

@@ -10,6 +10,7 @@ export class Compositor {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.W = 1280; this.H = 720;   // design space: painters work in 1280x720, the canvas renders Full HD
     this.sources = new Map();      // id -> source {id,label,type,el,canvas,lastDrawn}
     this.program = null;           // source id
     this.preview = null;
@@ -139,7 +140,7 @@ export class Compositor {
     this.render();
   }
   _drawSplit(ctx, ov) {
-    const W = this.canvas.width, H = this.canvas.height;
+    const W = this.W, H = this.H;
     const dir = this.split.dir, side = this.split.side, gap = 4;
     let cam, board;
     if (dir === 'v') {
@@ -270,7 +271,7 @@ export class Compositor {
     try { this._fitDraw(g, el, e, canvas.width, canvas.height); } catch (err) {}
   }
 
-  _fitDraw(g, frame, entry = {}, cw = this.canvas.width, ch = this.canvas.height) {
+  _fitDraw(g, frame, entry = {}, cw = this.W, ch = this.H) {
     const sw = frame.videoWidth || frame.width, sh = frame.videoHeight || frame.height;
     if (!sw || !sh) return;
     const rot = this._rotFor(entry, sw, sh);
@@ -299,9 +300,9 @@ export class Compositor {
     g.restore();
   }
 
-  _drawSource(ctx, entry, alpha, wipeX, cw = this.canvas.width, ch = this.canvas.height) {
+  _drawSource(ctx, entry, alpha, wipeX, cw = this.W, ch = this.H) {
     const el = entry.el;
-    if (!el) { if (entry.lastDrawn) ctx.drawImage(entry.hold, 0, 0); else this._drawBars(ctx); return; }
+    if (!el) { if (entry.lastDrawn) ctx.drawImage(entry.hold, 0, 0, cw, ch); else this._drawBars(ctx); return; }
     const isVideo = el instanceof HTMLVideoElement;
     const frame = (isVideo || el instanceof HTMLCanvasElement) ? el : null;
     const ready = isVideo ? (el.readyState >= 2 && !entry.freeze) : true;
@@ -314,13 +315,13 @@ export class Compositor {
         this._fitDraw(ctx, frame, entry, cw, ch);
         ctx.restore();
         // record last good frame
-        this._fitDraw(entry.hold.getContext('2d'), frame, entry);
+        this._fitDraw(entry.hold.getContext('2d'), frame, entry, entry.hold.width, entry.hold.height);
         entry.lastDrawn = true;
         return;
       }
     }
     // fallback: hold last good frame (never-black) else bars
-    if (entry.lastDrawn) { ctx.drawImage(entry.hold, 0, 0); }
+    if (entry.lastDrawn) { ctx.drawImage(entry.hold, 0, 0, cw, ch); }
     else this._drawBars(ctx);
   }
 
@@ -339,7 +340,7 @@ export class Compositor {
   setText(t) { this.text = t ? { ...t } : null; this.render(); }
 
   _drawOverlay(ctx) {
-    const t = this.text || {}, cw = this.canvas.width, ch = this.canvas.height;
+    const t = this.text || {}, cw = this.W, ch = this.H;
     const S = window.Season ? Season.cur() : null;
     const title = (t.title || '').trim(), sub = (t.sub || '').trim();
     if (t.live) {
@@ -494,7 +495,7 @@ export class Compositor {
     this._decoRects.push({ kind: 'card', x: 0, y: y0, w: cw * 0.62, h: barH });
   }
 
-  _drawBars(ctx, cw = this.canvas.width, ch = this.canvas.height) {
+  _drawBars(ctx, cw = this.W, ch = this.H) {
     const bar = cw / 7;
     const cols = ['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];
     cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * bar, 0, bar + 1, ch); });
@@ -529,7 +530,7 @@ export class Compositor {
      on the bar beneath in soft gold. Same visual family as the hymn subtitle
      bars; sits above the ticker, never touches the broadcast path. */
   _drawCaptions(ctx) {
-    const cw = this.canvas.width, ch = this.canvas.height, k = cw / 1280;
+    const cw = this.W, ch = this.H, k = cw / 1280;
     const C = this.captions || {};
     /* v113: one block on air. The old two-entry stack flooded the picture
        with lines nobody asked for. Now: the latest finished caption, or the
@@ -616,7 +617,7 @@ export class Compositor {
   }
 
   _drawUpNext(ctx) {
-    const t = this.upnext, cw = this.canvas.width, ch = this.canvas.height;
+    const t = this.upnext, cw = this.W, ch = this.H;
     const S = window.Season ? Season.cur() : null;
     const now = performance.now();
     if (t.until != null && t.until !== Infinity && now > t.until) { this.upnext = null; return; }
@@ -690,7 +691,7 @@ export class Compositor {
     if (!img || !iw || !ih) return;
     if (this.logo.key && this.logo.key.on) img = this._keyed(img, this.logo.key);
     if (!img) return;
-    const cw = this.canvas.width, ch = this.canvas.height;
+    const cw = this.W, ch = this.H;
     const sc = ch / 720;
     const frac = Math.min(20, Math.max(4, Number(this.logo.size) || 10)) / 100;
     const h2 = ch * frac;
@@ -782,7 +783,7 @@ export class Compositor {
   /* Scrolling info crawl along the bottom: announcements the operator edits
      live while on air. One line = one announcement, joined with bullets. */
   _drawTicker(ctx) {
-    const cw = this.canvas.width, ch = this.canvas.height;
+    const cw = this.W, ch = this.H;
     const items = (this.ticker.text || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (!items.length) return;
     const h = 64, y0 = ch - h - this._belowTicker();
@@ -823,7 +824,7 @@ export class Compositor {
   _drawTopBar(ctx) {
     const name = String(this.topbar.name || '').trim();
     if (!name) return;
-    const cw = this.canvas.width;
+    const cw = this.W;
     const sub = String(this.topbar.sub || '').trim();
     const h = sub ? 100 : 76;
     const S = window.Season ? Season.cur() : null;
@@ -855,7 +856,7 @@ export class Compositor {
   _drawGreet(ctx) {
     const text = String(this.greet.text || '').trim();
     if (!text) return;
-    const cw = this.canvas.width, ch = this.canvas.height;
+    const cw = this.W, ch = this.H;
     const siteH = (this.site && this.site.on && String(this.site.text || '').trim()) ? 48 : 0;
     const h = 78, y0 = ch - siteH - h;
     const S = window.Season ? Season.cur() : null;
@@ -884,7 +885,7 @@ export class Compositor {
   _drawSite(ctx) {
     const text = String(this.site.text || '').trim();
     if (!text) return;
-    const cw = this.canvas.width, ch = this.canvas.height;
+    const cw = this.W, ch = this.H;
     const h = 48, y0 = ch - h;
     const S = window.Season ? Season.cur() : null;
     ctx.fillStyle = 'rgba(8,10,26,.94)'; ctx.fillRect(0, y0, cw, h);
@@ -898,7 +899,8 @@ export class Compositor {
 
   _renderFrame() {
     this.frames++;
-    const ctx = this.ctx, cw = this.canvas.width, ch = this.canvas.height;
+    const ctx = this.ctx, cw = this.W, ch = this.H;
+    ctx.setTransform(this.canvas.width / cw, 0, 0, this.canvas.height / ch, 0, 0);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
     const pg = this.sources.get(this.program), pv = this.sources.get(this.preview);
     const tr = this.transition;
@@ -1050,7 +1052,7 @@ export class Compositor {
     ctx.restore();
   }
   _decoSnowfall(ctx, now) {
-    const cw = this.canvas.width, ch = this.canvas.height;
+    const cw = this.W, ch = this.H;
     if (!this._snow) {
       let s = 987654321;
       const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

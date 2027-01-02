@@ -1,10 +1,10 @@
 /* ROMNIFLUX v3 — Studio wiring. */
-import { Compositor } from './engine/compositor.js?v=18';
+import { Compositor } from './engine/compositor.js?v=19';
 import { CaptionDesk } from './engine/captions.js?v=7';
 import { PtzDesk } from './engine/ptz.js?v=1';
 import { AutoFrame } from './engine/autoframe.js?v=1';
 import { AudioDesk } from './engine/audio-desk.js?v=2';
-import { Recorder } from './engine/recorder.js?v=2';
+import { Recorder } from './engine/recorder.js?v=3';
 import { aiRun } from './engine/operator.js?v=3';
 import { PewBeam, parseRef } from './engine/pewbeam.js?v=1';
 import { addCamera, addDesktop, addColor, addFile, listCameras, addLineIn, listLineIns } from './engine/media.js?v=2';
@@ -16,7 +16,7 @@ import { MessageBoard } from './engine/messageboard.js?v=6';
 import { CountdownBoard } from './engine/countboard.js?v=2';
 import { LowerThirdBoard } from './engine/third.js?v=5';
 import { StingerBoard } from './engine/stinger.js?v=1';
-import { CompanionHub } from './net/companion.js?v=8';
+import { CompanionHub } from './net/companion.js?v=9';
 import { RemoteHub } from './net/remote.js?v=8';
 import { DisplayFeed } from './net/display.js?v=7';
 
@@ -29,7 +29,7 @@ const $ = id => document.getElementById(id);
 /* Build stamp: the SYSTEM LOG prints it on boot, so a machine still running an
    old cached build (the pre-picker stream format) names itself instead of
    silently fighting the new broadcast flow. */
-const BUILD = 'Dec 30 2026 2:21 PM WAT · v120 · Sharper cameras: phones send up to 4 Mbps, on-air top step 4.5 Mbps · full version history lives in CHANGELOG.md in the code, not on this screen';
+const BUILD = 'Jan 2 2027 3:40 PM WAT · v121 · Full-HD program output, phone feeds land sharp · per-camera link readout · full version history lives in CHANGELOG.md in the code, not on this screen';
 
 
 
@@ -99,6 +99,11 @@ async function boot() {
     addSourceStream(studio.companions.toSource(code, stream, nice, studio.companions.getOrient(code)));
   };
   studio.companions.onError = s => log('companion: ' + s);
+  studio.companions.onStats = (code, s) => {
+    const txt = s && s.kbps != null ? `${s.kbps} kb/s${s.rtt != null ? ' · ' + s.rtt + ' ms' : ''}` : '';
+    if (!txt) return;
+    document.querySelectorAll(`.link-stat[data-code="${code}"]`).forEach(el => { el.textContent = txt; });
+  };
   studio.companions.onAudio = code => {
     const src = studio.comp.state().sources.find(s => s.sessionCode === code);
     if (src) studio.audio.attach(src.id, studio.companions.peers.get(code).mix);
@@ -287,6 +292,7 @@ function renderSources() {
     <div class="source-row ${s.id === st.program ? 'on-program' : ''} ${s.id === st.overlay ? 'on-overlay' : ''}" data-id="${s.id}">
       <canvas class="src-thumb" width="96" height="54" data-thumb="${s.id}"></canvas>
       <span class="src-label">${s.label}</span>
+      ${s.sessionCode ? `<span class="link-stat" data-code="${s.sessionCode}"></span>` : ''}
       <span class="src-actions">
         ${(s.type === 'camera' || s.type === 'companion' || s.type === 'media' || s.type === 'file' || s.type === 'slideshow') ? `<select data-frame="${s.id}" title="How the picture fills the screen"><option value="fill"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fill' ? ' selected' : ''}>Fill screen</option><option value="fit"${(s.fill || (s.type === 'camera' || s.type === 'companion' ? 'fill' : 'fit')) === 'fit' ? ' selected' : ''}>Fit inside</option><option value="stretch"${s.fill === 'stretch' ? ' selected' : ''}>Stretch</option></select><select data-zoom="${s.id}" title="Zoom in on the picture (digital zoom)"><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.5">1.5&times;</option><option value="2">2&times;</option><option value="3">3&times;</option></select>` : ''}
         <button data-act="pgm" data-id="${s.id}">PGM</button>
@@ -559,7 +565,7 @@ function startReplayBuffer() {
     if (typeof MediaRecorder === 'undefined') return;
     const stream = studio.comp.captureStream(30);
     replay.mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(mm => MediaRecorder.isTypeSupported(mm)) || '';
-    replay.rec = new MediaRecorder(stream, replay.mime ? { mimeType: replay.mime, videoBitsPerSecond: 6000000 } : undefined);
+    replay.rec = new MediaRecorder(stream, replay.mime ? { mimeType: replay.mime, videoBitsPerSecond: 8000000 } : undefined);
     replay.rec.ondataavailable = e => {
       if (!e.data || !e.data.size) return;
       if (!replay.header) replay.header = e.data;

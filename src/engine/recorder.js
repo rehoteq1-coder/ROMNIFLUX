@@ -33,7 +33,7 @@ export class Recorder {
     this.videoInfo = vt ? `${vt.readyState}${vt.muted ? '/muted' : ''}` : 'no video track';
     this.audioInfo = (audioStream && audioStream.getAudioTracks().length) ? `${audioStream.getAudioTracks().length} track(s)` : 'no audio track';
     try {
-      this.rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
+      this.rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8_000_000 } : undefined);
     } catch (e) {
       this.stats.error = `constructor ${e && e.name}: ${e && e.message}`;
       return false;

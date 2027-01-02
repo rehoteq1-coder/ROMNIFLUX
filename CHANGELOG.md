@@ -2,6 +2,11 @@
 
 The studio screen shows only the short build line. Full details of what each version changed live here.
 
+## v121
+_Jan 2 2027 3:40 PM WAT_
+
+Full-HD program output: the program canvas now renders 1920x1080 (was 1280x720) while every painter keeps working in its 1280x720 design coordinates, so phone feeds land on air at their native 1080p and all text, tickers, lower thirds and straps draw at 1.5x crispness instead of being upscaled. Recordings and the replay buffer move to 8 Mbps to hold the detail; the broadcast keeps the network guard's own ladder. Per-camera link readout: each camera row shows its live send rate and round-trip (kb/s and ms) straight from the phone connection, so a starving feed is visible before it blurs.
+
 ## v120
 _Dec 30 2026 2:21 PM WAT_
 
